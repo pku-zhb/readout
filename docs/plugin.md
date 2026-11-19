@@ -18,7 +18,7 @@ Plugin, Doctor, and references are built from one ib-deck commit and deployed to
 - `bun run deploy` deploys the pushed `HEAD`: it refuses a dirty tree or an unpushed commit, runs `bun run check`, snapshots the build to `~/lab/obsidian/releases/ib-deck/<commit>/{plugin,skill}`, installs the plugin files (`main.js`, `manifest.json`, `styles.css`, `plotly.min.js`) into the vault, installs `scripts/` and `references/` into the skill, and reloads the plugin if Obsidian is running.
 - Rollback: `IBDECK_RELEASE=<commit> bun scripts/deploy.ts` reinstalls an existing snapshot.
 - The deploy never touches the skill's `SKILL.md` or `authoring/` folder.
-- Charts use Plotly 2.35.2, shipped as `plotly.min.js` next to `main.js`. Nothing is loaded from the network.
+- Charts use Plotly 2.35.2, shipped as `plotly.min.js` next to `main.js`. The view, PDF print, and Doctor never load anything from the network; only HTML exports with embedding off reference the CDN.
 
 ## 3. Opening and Editing Decks
 
@@ -38,10 +38,21 @@ Plugin, Doctor, and references are built from one ib-deck commit and deployed to
 | 主题 dropdown | Preview another theme. View-only; the file's `theme:` is not changed |
 | Status badge | `✓ 0 Issues`, `⚠ N 排版提示`, or `✕ N 错误`. Click to open the diagnostics drawer |
 | 编辑源码 | Switch the tab to the Markdown editor |
-| 导出 HTML | Writes `export/<note name>.html` at the vault root. The file inlines slides, CSS, chart data, and Plotly (≈4.6 MB) and works offline. It has its own 画册连读 / 单页演示 / print controls |
-| 导出 PDF | Opens the same HTML in a print window and starts the system print dialog; choose "Save as PDF" |
+| 导出 HTML | Writes `<export folder>/<note name>.html` (folder from Settings, default `export` at the vault root), overwriting an existing file. Slides, CSS, and chart data are inlined. Plotly is loaded from `cdn.plot.ly` at the pinned version (needs network to view charts) unless **导出 HTML 内嵌 Plotly** is on, which inlines it (≈4.6 MB, works offline). The file has its own 画册连读 / 单页演示 / print controls |
+| 导出 PDF | Opens the deck HTML (Plotly always inlined) in a print window and starts the system print dialog; choose "Save as PDF" |
 
 The status badge shows syntax diagnostics (section 7, "Syntax"), rendering errors, and slide overflow. Style rules and chart collision checks run only in the Doctor.
+
+### 4.1 Settings
+
+Settings → Community plugins → IB Deck:
+
+| Setting | Default | Meaning |
+| :--- | :--- | :--- |
+| HTML 导出文件夹 | `export` | Vault-relative folder for 导出 HTML; created if missing. Empty = vault root |
+| 导出 HTML 内嵌 Plotly | off | On: inline the bundled Plotly (offline, ≈4.6 MB). Off: CDN script tag at the same version |
+
+Settings are stored per vault in `.obsidian/plugins/ib-deck/data.json`; deploys never overwrite them.
 
 ## 5. Themes
 

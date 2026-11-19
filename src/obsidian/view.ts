@@ -1,4 +1,4 @@
-import { Notice, TextFileView, WorkspaceLeaf } from "obsidian";
+import { normalizePath, Notice, TextFileView, WorkspaceLeaf } from "obsidian";
 import { compileDeck } from "../core/compiler";
 import { parseDeck } from "../core/parser";
 import { ThemeRegistry } from "../core/registries";
@@ -274,13 +274,16 @@ export class IBDeckView extends TextFileView {
     const ast = parseDeck(this.rawText);
     const compiled = compileDeck(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
-    const html = buildStandaloneHtml(this.file.basename, compiled, css, await readPlotlySource(this.plugin));
+    const plotly = this.plugin.settings.embedPlotlyInExport
+      ? { inline: await readPlotlySource(this.plugin) }
+      : ({ cdn: true } as const);
+    const html = buildStandaloneHtml(this.file.basename, compiled, css, plotly);
 
-    const exportFolder = "export";
-    if (!(await this.app.vault.adapter.exists(exportFolder))) {
-      await this.app.vault.adapter.mkdir(exportFolder);
+    const folder = this.plugin.settings.exportFolder;
+    if (folder && !(await this.app.vault.adapter.exists(folder))) {
+      await this.app.vault.createFolder(folder);
     }
-    const outRel = `${exportFolder}/${this.file.basename}.html`;
+    const outRel = normalizePath(folder ? `${folder}/${this.file.basename}.html` : `${this.file.basename}.html`);
     await this.app.vault.adapter.write(outRel, html);
     new Notice(`已导出交互式单文件 HTML：${outRel}`);
   }
@@ -290,7 +293,8 @@ export class IBDeckView extends TextFileView {
     const ast = parseDeck(this.rawText);
     const compiled = compileDeck(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
-    const html = buildStandaloneHtml(this.file.basename, compiled, css, await readPlotlySource(this.plugin));
+    // The print window is transient, so it always inlines Plotly and works offline.
+    const html = buildStandaloneHtml(this.file.basename, compiled, css, { inline: await readPlotlySource(this.plugin) });
 
     const win = window.open("", "_blank", "width=1280,height=760");
     if (!win) {

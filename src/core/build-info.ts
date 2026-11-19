@@ -5,3 +5,6 @@ export const BUILD_ID: string = typeof __IBDECK_BUILD__ === "string" ? __IBDECK_
 
 /** Plotly release bundled with the plugin as `plotly.min.js`. Keep in sync with package.json. */
 export const PLOTLY_VERSION = "2.35.2";
+
+/** Used only by HTML exports when Plotly embedding is turned off. */
+export const PLOTLY_CDN_URL = `https://cdn.plot.ly/plotly-${PLOTLY_VERSION}.min.js`;

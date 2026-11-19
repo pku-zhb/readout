@@ -1,17 +1,24 @@
 import type { CompiledDeck } from "../core/compiler";
+import { PLOTLY_CDN_URL } from "../core/build-info";
 import { escapeHtml } from "../core/markdown";
 
+/** How the exported HTML gets Plotly: inlined bundled source (offline) or the pinned CDN URL. */
+export type PlotlyEmbed = { inline: string } | { cdn: true };
+
 /**
- * Build a fully self-contained HTML file: slides, CSS, chart specs, and the bundled Plotly
- * source are all inlined, so the file renders offline.
+ * Build a single HTML file with slides, CSS, and chart specs inlined. Plotly is either inlined
+ * (renders offline, ~4.6 MB) or loaded from the CDN at the same pinned version (needs network).
  */
 export function buildStandaloneHtml(
   title: string,
   compiled: CompiledDeck,
   pluginCss: string,
-  plotlySource: string
+  plotly: PlotlyEmbed
 ): string {
-  const inlinePlotly = plotlySource.replace(/<\/script/gi, "<\\/script");
+  const plotlyTag =
+    "inline" in plotly
+      ? `<script>${plotly.inline.replace(/<\/script/gi, "<\\/script")}</script>`
+      : `<script src="${PLOTLY_CDN_URL}"></script>`;
   const shells = compiled.slidesHtml
     .map((sHtml, i) => `<div class="ibd-slide-shell${i === 0 ? " is-current" : ""}">${sHtml}</div>`)
     .join("\n");
@@ -31,7 +38,7 @@ export function buildStandaloneHtml(
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <script>${inlinePlotly}</script>
+  ${plotlyTag}
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #EEF2F6; }
     ${pluginCss}

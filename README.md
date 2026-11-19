@@ -18,4 +18,4 @@ bun run deploy    # deploy pushed HEAD: release snapshot, vault plugin, skill Do
 bun cli/doctor.ts <deck.md> [--static-only] [--screenshots <dir>] [--json] [--reference]
 ```
 
-Plotly 2.35.2 is bundled (`plotly.js-dist-min`); nothing is fetched from the network. See `docs/plugin.md` for deploy, rollback, and all diagnostic codes.
+Plotly 2.35.2 is bundled (`plotly.js-dist-min`); the view, PDF print, and Doctor never touch the network. HTML exports reference the pinned CDN unless the "embed Plotly" setting is on. See `docs/plugin.md` for deploy, rollback, and all diagnostic codes.

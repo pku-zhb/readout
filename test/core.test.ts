@@ -213,16 +213,20 @@ Extra slot content
     expect(fn({ querySelectorAll: () => [] })).toEqual([]);
   });
 
-  test("standalone export inlines Plotly and never references a CDN", () => {
+  test("export inlines Plotly or uses the pinned CDN; nothing else touches the network", () => {
     const compiled = compileDeck(parseDeck(SAMPLE_DECK));
-    const html = buildStandaloneHtml("t", compiled, "", "/*PLOTLY-SRC*/ var x = '</script>';");
-    expect(html).toContain("/*PLOTLY-SRC*/");
-    expect(html).not.toContain("var x = '</script>'");
+    const inline = buildStandaloneHtml("t", compiled, "", { inline: "/*PLOTLY-SRC*/ var x = '</script>';" });
+    expect(inline).toContain("/*PLOTLY-SRC*/");
+    expect(inline).not.toContain("var x = '</script>'");
+    expect(inline).not.toContain("cdn.plot.ly");
+    const cdn = buildStandaloneHtml("t", compiled, "", { cdn: true });
+    expect(cdn).toContain(`src="https://cdn.plot.ly/plotly-2.35.2.min.js"`);
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]
       );
-    for (const f of [...files("src"), ...files("cli")]) {
+    const allowed = new Set(["src/core/build-info.ts"]);
+    for (const f of [...files("src"), ...files("cli")].filter((f) => !allowed.has(f))) {
       expect({ f, cdn: readFileSync(f, "utf8").includes("cdn.plot.ly") }).toEqual({ f, cdn: false });
     }
   });

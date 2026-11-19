@@ -7,9 +7,11 @@ import { renderComponentReference } from "./core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
 import { CUSTOM_THEMES_DIR, registerCustomTheme } from "./core/themes";
 import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
+import { DEFAULT_SETTINGS, type IBDeckSettings, IBDeckSettingTab, normalizeExportFolder } from "./obsidian/settings";
 import { IBDeckView, VIEW_TYPE_IB_DECK } from "./obsidian/view";
 
 export default class IBDeckPlugin extends Plugin {
+  settings: IBDeckSettings = { ...DEFAULT_SETTINGS };
   /** Tracks leaves where the user explicitly clicked "Edit Markdown" so we don't force-reopen IBDeckView */
   private markdownOverrideLeaves = new WeakMap<WorkspaceLeaf, string>();
   private decoratedMarkdownViews = new WeakSet<MarkdownView>();
@@ -34,6 +36,8 @@ export default class IBDeckPlugin extends Plugin {
 
   async onload(): Promise<void> {
     ensureBuiltinsRegistered();
+    await this.loadSettings();
+    this.addSettingTab(new IBDeckSettingTab(this));
     await this.loadCustomVaultThemes();
 
     this.registerView(VIEW_TYPE_IB_DECK, (leaf) => new IBDeckView(leaf, this));
@@ -132,6 +136,16 @@ export default class IBDeckPlugin extends Plugin {
       return await this.app.vault.adapter.read(cssPath);
     }
     return "";
+  }
+
+  async loadSettings(): Promise<void> {
+    const stored = (await this.loadData()) || {};
+    this.settings = { ...DEFAULT_SETTINGS, ...stored };
+    this.settings.exportFolder = normalizeExportFolder(this.settings.exportFolder);
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
   }
 
   async loadCustomVaultThemes(): Promise<void> {
