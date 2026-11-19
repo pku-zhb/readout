@@ -87,6 +87,7 @@ Built-in themes are listed in the DSL reference. Custom themes are JSON files in
 | `--no-style` | Disable style rules |
 | `--vault <name>` | Vault name for the live check. Default: the folder containing `.obsidian` above the file |
 | `--json` | Machine-readable report |
+| `--storyline` | Print page-by-page conclusion outline (titles, takeaways, `@source` presence) and exit |
 | `--reference` | Print the generated component reference |
 | `--version` | Print the Doctor build id |
 
@@ -105,12 +106,14 @@ The view and the Doctor share one overflow rule: a page whose content exceeds 72
 ```json
 {
   "requireActionTitle": true,
+  "requireSource": true,
   "maxBulletWidth": 54,
   "bannedPhrases": ["裂痕", "冰山"]
 }
 ```
 
 - `requireActionTitle` — content pages (layouts with header/footer) need a `## ` title.
+- `requireSource` — content pages need a `@source:` attribution footer.
 - `maxBulletWidth` — maximum width of one Markdown bullet; a CJK character counts 1, any other character 0.55. Pills and `**` markers are not counted.
 - `bannedPhrases` — must not appear in titles, subtitles, `@takeaway`, Markdown, or block text.
 - Unknown keys produce `STYLE_CONFIG_UNKNOWN_KEY`.
@@ -141,6 +144,7 @@ Layout and rendering:
 | :--- | :--- | :--- | :--- |
 | `PAGE_OVERFLOW_Y` | ERROR | view + Doctor | Content taller than 720px |
 | `PAGE_OVERFLOW_X` | ERROR | view + Doctor | Content wider than 1280px |
+| `MISSING_IMAGE` | ERROR | view + Doctor | A vault image referenced by `block:image` was not found |
 | `PLOTLY_UNAVAILABLE` | ERROR | view | Bundled `plotly.min.js` missing or failed to load |
 | `PLOTLY_RENDER_ERR` | ERROR | view | Plotly rejected a chart |
 | `PLOTLY_ERR` | ERROR | Doctor | Plotly rejected a chart |
@@ -167,6 +171,7 @@ Style (Doctor only, from the style rules file):
 | Code | Severity | Meaning |
 | :--- | :--- | :--- |
 | `STYLE_MISSING_TITLE` | WARN | Content page without a `## ` title |
+| `STYLE_MISSING_SOURCE` | WARN | Content page without a `@source:` footer |
 | `STYLE_BANNED_PHRASE` | WARN | Text contains a banned phrase |
 | `STYLE_BULLET_TOO_LONG` | WARN | A bullet exceeds `maxBulletWidth` |
 

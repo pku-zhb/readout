@@ -430,6 +430,111 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-signposts cols-${cols}">${cards}</div>`);
     },
   },
+  {
+    id: "section",
+    summary: "Full-bleed chapter divider with part number, headline, subtitle, and optional preview points (use with `@layout: section`).",
+    fields: [
+      { key: "number", kind: "string", type: "string", desc: "Chapter badge, e.g. `01`, `PART 02`, or `APPENDIX`." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Chapter headline." },
+      { key: "subtitle", kind: "string", type: "string", desc: "One-line scope or core judgment of this chapter." },
+      {
+        key: "points",
+        kind: "list",
+        type: "[label, summary?][]",
+        desc: "Optional 2–4 chapter roadmap items shown in a bottom hairline strip.",
+      },
+    ],
+    example: `number: PART 02\ntitle: 供给约束与资本开支兑现度\nsubtitle: 晶圆产能爬坡周期决定 2027E 缺口无法靠短期扩产抹平\npoints:\n  - [01 · 洁净室瓶颈, 绿地晶圆厂从动工到满产需 24–30 个月]\n  - [02 · HBM 挤出效应, 单位 Bit 消耗 3× 晶圆面积]`,
+    renderHtml(data) {
+      const points: any[] = Array.isArray(data?.points) ? data.points : [];
+      const ptsHtml = points
+        .map((p) => {
+          const [lbl, sum] = Array.isArray(p) ? p : [p?.label ?? p?.title, p?.summary ?? p?.desc];
+          return `<div class="ro-section-pt">
+            <div class="ro-section-pt-lbl">${renderInline(String(lbl ?? ""))}</div>
+            ${sum ? `<div class="ro-section-pt-sum">${renderInline(String(sum))}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+      return `<div class="ro-section">
+        ${data?.number ? `<div class="ro-section-num">${renderInline(String(data.number))}</div>` : ""}
+        <div class="ro-section-hero">
+          <h1>${renderInline(String(data?.title || ""))}</h1>
+          ${data?.subtitle ? `<p class="ro-section-sub">${renderInline(String(data.subtitle))}</p>` : ""}
+        </div>
+        ${points.length ? `<div class="ro-section-pts cols-${Math.min(4, Math.max(2, points.length))}">${ptsHtml}</div>` : ""}
+      </div>`;
+    },
+  },
+  {
+    id: "callout",
+    summary: "Structured institutional thesis, quote, or risk callout card with tone accent and optional attribution.",
+    fields: [
+      { key: "tag", kind: "string", type: "string", desc: "Small uppercase tag, e.g. `管理层原话`, `核心风险`, `关键假设`." },
+      { key: "title", kind: "string", type: "string", desc: "Optional bold heading inside the callout." },
+      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Left border and tag color. Default `em`." },
+      { key: "body", kind: "string", type: "string", desc: "Concise paragraph or quote (inline Markdown supported)." },
+      { key: "bullets", kind: "list", type: "string[]", desc: "Optional short anchor bullets." },
+      { key: "source", kind: "string", type: "string", desc: "Optional attribution line at bottom right (supports `[[wikilinks]]`)." },
+    ],
+    example: `tag: 管理层原话\ntone: em\ntitle: 2027E HBM 产能已基本锁定\nbody: "We have already allocated over 90% of our 2027 HBM bit supply under multi-year LTA agreements."\nsource: "[[26Q3 ERC]]"`,
+    renderHtml(data) {
+      const tone = normTone(data?.tone || "em");
+      const cls = tone !== "neutral" ? ` is-${tone}` : "";
+      const bullets: any[] = Array.isArray(data?.bullets) ? data.bullets : [];
+      const bulletsHtml = bullets.length
+        ? `<ul class="ro-list ro-callout-list">${bullets.map((b) => `<li>${renderInline(String(b ?? ""))}</li>`).join("")}</ul>`
+        : "";
+      return `<div class="ro-callout${cls}">
+        ${data?.tag ? `<div class="ro-callout-tag">${renderInline(String(data.tag))}</div>` : ""}
+        ${data?.title ? `<div class="ro-callout-title">${renderInline(String(data.title))}</div>` : ""}
+        ${data?.body ? `<div class="ro-callout-body">${renderInline(String(data.body))}</div>` : ""}
+        ${bulletsHtml}
+        ${data?.source ? `<div class="ro-callout-src">— ${renderInline(String(data.source))}</div>` : ""}
+      </div>`;
+    },
+  },
+  {
+    id: "image",
+    summary: "Vault image or screenshot exhibit (auto-resolved in Obsidian, inlined on HTML/PDF export, verified by Doctor).",
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "src",
+        kind: "string",
+        required: true,
+        type: "string",
+        desc: "Vault-relative path (e.g. `05 Obsidian/Attachment/chart.png`), attachment filename, `[[file.png]]`, or `https://` URL.",
+      },
+      { key: "caption", kind: "string", type: "string", desc: "Optional one-line caption below the image." },
+      { key: "fit", kind: "string", type: "contain | cover", desc: "Image scaling mode. Default `contain`." },
+      { key: "height", kind: "number", type: "px", desc: "Image box height override; default auto-fits the slot budget." },
+    ],
+    example: `title: 封装架构剖面图\nunit: 来源：Hot Chips 2026\nsrc: "https://example.com/diagram.png"\ncaption: CoWoS-L 硅桥互联面积较上一代扩大 1.8×`,
+    renderHtml(data, ctx) {
+      const rawSrc = String(data?.src ?? "").trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
+      const isRemote = /^(?:https?:\/\/|data:)/i.test(rawSrc);
+      const fit = String(data?.fit || "contain").toLowerCase() === "cover" ? "cover" : "contain";
+      const headerDeduct = data?.title || data?.unit ? 28 : 0;
+      const captionDeduct = data?.caption ? 24 : 0;
+      const takeawayDeduct = ctx.hasTakeaway ? 52 : 0;
+      const siblingDeduct = ctx.siblingHeightEstPx || 0;
+      const visualCount = Math.max(1, ctx.visualItemCount || 1);
+      const avail = Math.floor((ctx.slotDim.heightPx - takeawayDeduct - siblingDeduct) / visualCount);
+      const heightPx = Math.max(
+        120,
+        data?.height ? Number(data.height) : avail - headerDeduct - captionDeduct
+      );
+      const alt = escapeHtml(String(data?.caption || data?.title || rawSrc));
+      const imgTag = `<img class="ro-img" data-ro-src="${escapeHtml(rawSrc)}"${isRemote ? ` src="${escapeHtml(rawSrc)}"` : ""} style="object-fit:${fit};" alt="${alt}" />`;
+      const capHtml = data?.caption ? `<div class="ro-img-cap">${renderInline(String(data.caption))}</div>` : "";
+      return renderExhibitWrap(
+        data?.title,
+        data?.unit,
+        `<figure class="ro-img-wrap"><div class="ro-img-box" style="height:${heightPx}px;">${imgTag}</div>${capHtml}</figure>`
+      );
+    },
+  },
 ];
 
 export function registerBuiltinBlocks(): void {

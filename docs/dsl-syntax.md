@@ -6,7 +6,7 @@ This is the complete syntax of a Readout note. Only the forms written here are s
 
 ## 1. Canvas
 
-Every page is a fixed 1280×720 canvas. A content page has, top to bottom: a header (tracker line, title, subtitle), the layout workspace with its slots, an optional takeaway strip, and a footer (source on the left, note and page number on the right). Chromeless layouts (`cover`) drop header, takeaway, and footer.
+Every page is a fixed 1280×720 canvas. A content page has, top to bottom: a header (tracker line, title, subtitle), the layout workspace with its slots, an optional takeaway strip, and a footer (source on the left, note and page number on the right). Chromeless layouts (`cover`, `section`) drop header, takeaway, and footer.
 
 ## 2. File Structure
 
@@ -72,7 +72,7 @@ A line containing only `+++` (outside fenced blocks) starts the next slot. Slots
 
 ### 3.4 Default layout
 
-When `@layout` is omitted: a page containing `block:cover` → `cover`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `pillars-3`, 4 → `pillars-4`, more → `single`.
+When `@layout` is omitted: a page containing `block:cover` → `cover`, `block:section` → `section`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `pillars-3`, 4 → `pillars-4`, more → `single`.
 
 ## 4. Fenced Components
 
@@ -123,12 +123,13 @@ Applies to Markdown text, table cells, directive values, and block text fields.
 | Rule | `***` or `___` |
 | Table | GFM pipe table with alignment row (see 6.1) |
 
-Not supported: nested lists, images and embeds, callouts, footnotes, task lists, math, raw HTML, non-component code fences.
+Not supported: nested lists, inline images (use `block:image`), callouts (use `block:callout`), footnotes, task lists, math, raw HTML, non-component code fences.
 
 ### 6.1 Tables
 
 - Alignment row `:---`, `---:`, `:---:`; without markers the first column is left-aligned and the rest right-aligned.
-- Row modifiers as the start of the first cell: `[total]` (bold total row), `[alert]` (red row), `[pos]` (green row), `[group]` (section row; with all other cells empty it spans the full width).
+- Optional grouped super-header row directly above the column header using `[span:N] Label`, e.g. `| | [span:2] Actual | [span:2] Forecast |`.
+- Row modifiers as the start of the first cell: `[total]` (bold total row), `[alert]` (red row), `[pos]` (green row), `[group]` (section row; with all other cells empty it spans the full width), `[muted]` (de-emphasized note/memo row).
 - `\|` is a literal pipe; `|` inside `[[target|label]]` needs no escaping.
 
 ## 7. Complete Example

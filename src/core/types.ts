@@ -72,6 +72,10 @@ export interface RenderContext {
   hasTakeaway: boolean;
   pageIndex: number;
   slotIndex: number;
+  /** Estimated height (px) already consumed by non-chart/non-image sibling items in the same slot. */
+  siblingHeightEstPx?: number;
+  /** Number of visual items (charts/images) sharing the remaining height in the same slot. */
+  visualItemCount?: number;
 }
 
 /** Coarse YAML value kind used by the validator. `string` also accepts numbers (YAML auto-typing). */

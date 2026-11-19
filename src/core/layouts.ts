@@ -18,6 +18,15 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
     chromeless: true,
   },
   {
+    id: "section",
+    name: "Chapter / Section Divider",
+    description: "Full-bleed chapter divider breaking long Readouts into clear thematic parts or appendix.",
+    slots: 1,
+    cssClass: "ro-layout-section",
+    slotDims: [{ widthPx: 1168, heightPx: 640 }],
+    chromeless: true,
+  },
+  {
     id: "single",
     name: "Full-Width Single Exhibit",
     description: "Single full-width chart, matrix, or table spanning 1184px.",
@@ -138,10 +147,15 @@ export function registerBuiltinLayouts(): void {
   }
 }
 
-export function inferDefaultLayout(slotCount: number, isFirstPage: boolean, hasCoverBlock: boolean): string {
-  if (hasCoverBlock || (isFirstPage && slotCount === 1)) {
-    return hasCoverBlock ? "cover" : "single";
-  }
+export function inferDefaultLayout(
+  slotCount: number,
+  isFirstPage: boolean,
+  hasCoverBlock: boolean,
+  hasSectionBlock = false
+): string {
+  if (hasCoverBlock) return "cover";
+  if (hasSectionBlock) return "section";
+  if (isFirstPage && slotCount === 1) return "single";
   if (slotCount === 1) return "single";
   if (slotCount === 2) return "split-56-44";
   if (slotCount === 3) return "pillars-3";

@@ -2,7 +2,56 @@ import { escapeHtml, renderInline, renderMarkdown } from "./markdown";
 import { ensureBuiltinsRegistered, validateReadout } from "./parser";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
 import { GS_LIGHT_THEME, themeToCssVars } from "./themes";
-import type { CompiledPlotlySpec, Diagnostic, PageAST, ReadoutAST, RenderContext, ThemeSpec } from "./types";
+import type { CompiledPlotlySpec, Diagnostic, PageAST, ReadoutAST, RenderContext, SlotItem, ThemeSpec } from "./types";
+
+function isVisualSlotItem(it: SlotItem): boolean {
+  return it.kind === "chart" || (it.kind === "block" && it.blockType === "image");
+}
+
+/** Conservative height estimate (px) for non-visual siblings sharing a slot with a chart or image. */
+function estimateSiblingHeight(it: SlotItem): number {
+  if (isVisualSlotItem(it)) return 0;
+  if (it.kind === "markdown") {
+    const lines = it.raw.split("\n").filter((l) => l.trim().length > 0);
+    let h = 10;
+    for (const l of lines) {
+      const t = l.trim();
+      if (/^#{1,4}\s+/.test(t)) h += 28;
+      else if (t.includes("|")) h += 26;
+      else h += 24;
+    }
+    return h;
+  }
+  const d = it.parsed || {};
+  const hd = d.title || d.unit ? 28 : 0;
+  switch (it.blockType) {
+    case "kv":
+      return hd + (d.kpi ? 58 : 0) + (Array.isArray(d.rows) ? d.rows.length * 26 : 0) + 10;
+    case "kpis": {
+      const cols = Math.max(1, Number(d.cols || 1));
+      const rows = Math.ceil((Array.isArray(d.items) ? d.items.length : 1) / cols);
+      return rows * 68 + 8;
+    }
+    case "callout": {
+      const bullets = Array.isArray(d.bullets) ? d.bullets.length * 24 : 0;
+      const bodyLines = d.body ? Math.max(1, Math.ceil(String(d.body).length / 45)) * 22 : 0;
+      return 30 + (d.tag ? 18 : 0) + (d.title ? 24 : 0) + bodyLines + bullets + (d.source ? 20 : 0);
+    }
+    case "flow":
+      return hd + 84;
+    case "barlist":
+      return hd + (Array.isArray(d.items) ? d.items.length * 30 : 0) + 12;
+    case "catbar":
+      return hd + (Array.isArray(d.bars) ? d.bars.length * 36 : 0) + 28;
+    case "matrix":
+    case "vs":
+      return hd + 36 + (Array.isArray(d.rows) ? d.rows.length * 28 : 0);
+    case "signposts":
+      return hd + 112;
+    default:
+      return 64;
+  }
+}
 
 export interface ChartMount {
   domId: string;
@@ -53,12 +102,20 @@ function compilePage(
 
   const slotHtmls = page.slots.slice(0, layout.slots).map((slotItems, sIdx) => {
     const slotDim = layout.slotDims[sIdx] || layout.slotDims[0];
+    const visualItemCount = slotItems.filter(isVisualSlotItem).length;
+    const gapBudget = Math.max(0, slotItems.length - 1) * 12;
+    const siblingHeightEstPx =
+      visualItemCount > 0
+        ? slotItems.reduce((sum, it) => sum + estimateSiblingHeight(it), 0) + gapBudget
+        : 0;
     const ctx: RenderContext = {
       theme,
       slotDim,
       hasTakeaway,
       pageIndex: page.index,
       slotIndex: sIdx,
+      siblingHeightEstPx,
+      visualItemCount,
     };
 
     const innerParts = slotItems.map((item, itemIdx) => {

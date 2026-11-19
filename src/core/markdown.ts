@@ -134,8 +134,30 @@ export function renderMarkdown(md: string): string {
       continue;
     }
 
-    // GFM Pipe Table
-    if (trimmed.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+    // GFM Pipe Table (with optional `[span:N]` grouped super-header row above the column header)
+    const hasSuperHeader =
+      trimmed.includes("|") &&
+      i + 2 < lines.length &&
+      lines[i + 1].trim().includes("|") &&
+      isTableSeparator(lines[i + 2]) &&
+      /\[span:\d+\]/i.test(trimmed);
+
+    if (hasSuperHeader || (trimmed.includes("|") && i + 1 < lines.length && isTableSeparator(lines[i + 1]))) {
+      let superHeadHtml = "";
+      if (hasSuperHeader) {
+        const superCells = parseTableCells(lines[i]);
+        const sth = superCells
+          .map((c) => {
+            const sm = /^\[span:(\d+)\]\s*(.*)$/i.exec(c);
+            if (sm) {
+              return `<th colspan="${Number(sm[1])}" class="col-center ro-superhead">${renderInline(sm[2])}</th>`;
+            }
+            return `<th class="col-left ro-superhead-empty">${renderInline(c)}</th>`;
+          })
+          .join("");
+        superHeadHtml = `<tr class="row-superhead">${sth}</tr>`;
+        i++;
+      }
       const headers = parseTableCells(lines[i]);
       const aligns = parseTableCells(lines[i + 1]).map((c) => {
         if (c.startsWith(":") && c.endsWith(":")) return "center";
@@ -149,7 +171,7 @@ export function renderMarkdown(md: string): string {
         const cells = parseTableCells(lines[i]);
         let rowClass = "";
         if (cells.length > 0) {
-          const mod = /^\[(total|alert|pos|group)\]\s*(.*)$/i.exec(cells[0]);
+          const mod = /^\[(total|alert|pos|group|muted)\]\s*(.*)$/i.exec(cells[0]);
           if (mod) {
             const kind = mod[1].toLowerCase();
             rowClass = ` class="row-${kind}"`;
@@ -175,7 +197,7 @@ export function renderMarkdown(md: string): string {
         const al = aligns[colIdx] || (colIdx === 0 ? "left" : "right");
         return `<th class="col-${al}">${renderInline(h)}</th>`;
       });
-      html.push(`<table class="ro-table"><thead><tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
+      html.push(`<table class="ro-table"><thead>${superHeadHtml}<tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
       continue;
     }
 

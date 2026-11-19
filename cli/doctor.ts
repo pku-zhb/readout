@@ -11,7 +11,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
 import { compileReadout } from "../src/core/compiler";
@@ -31,6 +31,7 @@ Options:
   --no-style           Disable style rules
   --vault <name>       Obsidian vault name (default: folder that contains .obsidian)
   --json               Machine-readable output
+  --storyline          Print page-by-page conclusion outline (titles, takeaways, sources) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
   --version            Print the Doctor build id
 
@@ -61,6 +62,7 @@ const positional = args.filter((a, i) => !a.startsWith("-") && !VALUE_FLAGS.has(
 
 const staticOnly = args.includes("--static-only");
 const jsonMode = args.includes("--json");
+const storylineMode = args.includes("--storyline");
 const screenshotsDir = flagValue("--screenshots") ? resolve(flagValue("--screenshots")!) : null;
 
 if (positional.length !== 1) {
@@ -146,6 +148,24 @@ if (!args.includes("--no-style")) {
 
 const raw = readFileSync(readoutPath, "utf8");
 const ast = parseReadout(raw);
+
+if (storylineMode) {
+  console.log(`=== Storyline: ${basename(readoutPath)} (${ast.pages.length} pages, theme ${ast.themeId}) ===`);
+  for (const pg of ast.pages) {
+    let headline = pg.title || "";
+    if (!headline) {
+      const firstBlock = pg.slots.flat().find((it) => it.kind === "block" && (it.blockType === "cover" || it.blockType === "section"));
+      if (firstBlock && firstBlock.kind === "block") headline = String(firstBlock.parsed?.title || "");
+    }
+    const srcMark = pg.sourceLeft || pg.sourceRight ? "src✓" : "src-";
+    console.log(`${pg.label.padEnd(3)} [${pg.layoutId}] ${headline || "(no title)"}  (${srcMark})`);
+    if (pg.takeaway) {
+      console.log(`    ↳ [${pg.takeaway.tag}] ${pg.takeaway.text}`);
+    }
+  }
+  process.exit(0);
+}
+
 const compiled = compileReadout(ast);
 diagnostics.push(...compiled.diagnostics);
 if (styleRules) diagnostics.push(...lintStyle(ast, styleRules));
@@ -190,6 +210,7 @@ function buildEvalScript(): string {
   const pagesHtml = ${JSON.stringify(compiled.pagesHtml)};
   const charts = ${JSON.stringify(charts)};
   const shotDir = ${JSON.stringify(screenshotsDir)};
+  const readoutRelPath = ${JSON.stringify(vaultRoot ? relative(vaultRoot, readoutPath).replace(/\\/g, "/") : "")};
 
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-20000px;top:0;width:1280px;pointer-events:none;z-index:-1;";
@@ -202,6 +223,23 @@ function buildEvalScript(): string {
   root.innerHTML = pagesHtml.map(function (h) { return '<div class="ro-page-shell" style="width:1280px;height:auto;">' + h + "</div>"; }).join("\\n");
   host.appendChild(root);
   document.body.appendChild(host);
+
+  const missingImages = [];
+  const resolvedImageFiles = {};
+  const imgs = Array.from(root.querySelectorAll("img[data-ro-src]"));
+  for (const img of imgs) {
+    const rawSrc = (img.getAttribute("data-ro-src") || "").trim();
+    if (!rawSrc || /^(?:https?:\\/\\/|data:)/i.test(rawSrc)) continue;
+    const direct = app.vault.getAbstractFileByPath(rawSrc);
+    const tfile = (direct && direct.extension !== undefined) ? direct : app.metadataCache.getFirstLinkpathDest(rawSrc, readoutRelPath);
+    const pageLabel = (img.closest("section.ro-page") && img.closest("section.ro-page").getAttribute("data-page")) || "Page";
+    if (!tfile) {
+      missingImages.push({ pageLabel: pageLabel, src: rawSrc });
+    } else {
+      img.src = app.vault.getResourcePath(tfile);
+      resolvedImageFiles[rawSrc] = tfile.path;
+    }
+  }
 
   const overlaps = function (A, B, min) {
     const xo = Math.min(A.right, B.right) - Math.max(A.left, B.left);
@@ -264,7 +302,15 @@ function buildEvalScript(): string {
       if (!remote) { try { remote = require("electron").remote; } catch (e) {} }
       if (!remote || !remote.BrowserWindow) throw new Error("Electron remote BrowserWindow is not available in this Obsidian build");
       const plotlyFile = path.join(app.vault.adapter.basePath, plugin.api.plotlyPath());
-      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'><script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + pagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await Plotly.newPlot(e,c.data,c.layout,c.config);}window.__ready=true;};<\\/script></body></html>";
+      const shotPagesHtml = pagesHtml.map(function (h) {
+        return h.replace(/<img\\b[^>]*data-ro-src="([^"]+)"[^>]*>/g, function (tag, src) {
+          const rel = resolvedImageFiles[src];
+          if (!rel) return tag;
+          const abs = "file://" + encodeURI(path.join(app.vault.adapter.basePath, rel));
+          return tag.indexOf(" src=") >= 0 ? tag.replace(/ src="[^"]*"/, ' src="' + abs + '"') : tag.replace("<img ", '<img src="' + abs + '" ');
+        });
+      });
+      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'><script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + shotPagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await Plotly.newPlot(e,c.data,c.layout,c.config);}window.__ready=true;};<\\/script></body></html>";
       fs.mkdirSync(shotDir, { recursive: true });
       const tmpHtml = path.join(shotDir, "__render.html");
       fs.writeFileSync(tmpHtml, page);
@@ -291,7 +337,7 @@ function buildEvalScript(): string {
     }
   }
 
-  return JSON.stringify({ ok: true, pluginBuild: plugin.api.buildId || null, pages: pages, chartResults: chartResults, shotError: shotError, shotCount: shotCount });
+  return JSON.stringify({ ok: true, pluginBuild: plugin.api.buildId || null, pages: pages, chartResults: chartResults, missingImages: missingImages, shotError: shotError, shotCount: shotCount });
 })()`;
 }
 
@@ -344,6 +390,15 @@ if (!staticOnly) {
         shotCount = report.shotCount || 0;
         diagnostics.push(...overflowDiagnostics(livePages));
         for (const c of report.chartResults || []) diagnostics.push(...chartDiagnostics(c));
+        for (const mi of report.missingImages || []) {
+          diagnostics.push({
+            severity: "ERROR",
+            code: "MISSING_IMAGE",
+            location: mi.pageLabel || "Page",
+            message: `Image "${mi.src}" was not found in the vault.`,
+            fix: "Check the vault-relative path or attachment filename in `block:image`.",
+          });
+        }
         if (screenshotsDir && report.shotError) {
           diagnostics.push({
             severity: "ERROR",

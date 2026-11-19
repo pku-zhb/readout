@@ -1,5 +1,5 @@
-import { normalizePath, Notice, TextFileView, WorkspaceLeaf } from "obsidian";
-import { compileReadout } from "../core/compiler";
+import { normalizePath, Notice, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
+import { compileReadout, type CompiledReadout } from "../core/compiler";
 import { parseReadout } from "../core/parser";
 import { ThemeRegistry } from "../core/registries";
 import type { Diagnostic } from "../core/types";
@@ -199,6 +199,9 @@ export class ReadoutView extends TextFileView {
 
     this.updateScale();
 
+    // Resolve local vault images (`block:image`)
+    compiled.diagnostics.push(...(await this.resolveVaultImages()));
+
     // Render all Plotly charts in-process with the bundled Plotly (no network, no iframes)
     if (compiled.charts.length > 0) {
       let Plotly: any = null;
@@ -269,10 +272,88 @@ export class ReadoutView extends TextFileView {
       .join("");
   }
 
+  private findVaultImage(rawSrc: string): TFile | null {
+    const clean = rawSrc.trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
+    if (!clean) return null;
+    const direct = this.app.vault.getAbstractFileByPath(normalizePath(clean));
+    if (direct instanceof TFile) return direct;
+    return this.app.metadataCache.getFirstLinkpathDest(clean, this.file?.path || "");
+  }
+
+  private async resolveVaultImages(): Promise<Diagnostic[]> {
+    const diags: Diagnostic[] = [];
+    const imgs = Array.from(this.stageEl.querySelectorAll("img[data-ro-src]")) as HTMLImageElement[];
+    for (const img of imgs) {
+      const rawSrc = img.getAttribute("data-ro-src") || "";
+      if (!rawSrc || /^(?:https?:\/\/|data:)/i.test(rawSrc)) continue;
+      const tfile = this.findVaultImage(rawSrc);
+      const pageLabel = img.closest("section.ro-page")?.getAttribute("data-page") || "Page";
+      if (!tfile) {
+        img.classList.add("is-missing");
+        diags.push({
+          severity: "ERROR",
+          code: "MISSING_IMAGE",
+          location: pageLabel,
+          message: `Image "${rawSrc}" was not found in the vault.`,
+          fix: "Check the vault-relative path or attachment filename in `block:image`.",
+        });
+        continue;
+      }
+      img.src = this.app.vault.getResourcePath(tfile);
+    }
+    return diags;
+  }
+
+  private async inlineVaultImages(compiled: CompiledReadout): Promise<CompiledReadout> {
+    const mimeFor = (ext: string) => {
+      const e = ext.toLowerCase();
+      if (e === "png") return "image/png";
+      if (e === "jpg" || e === "jpeg") return "image/jpeg";
+      if (e === "webp") return "image/webp";
+      if (e === "gif") return "image/gif";
+      if (e === "svg") return "image/svg+xml";
+      return "application/octet-stream";
+    };
+    const cache = new Map<string, string>();
+    const pagesHtml: string[] = [];
+    for (const html of compiled.pagesHtml) {
+      const matches = Array.from(html.matchAll(/<img\b[^>]*data-ro-src="([^"]+)"[^>]*>/g));
+      let out = html;
+      for (const m of matches) {
+        const rawSrc = m[1];
+        if (/^(?:https?:\/\/|data:)/i.test(rawSrc)) continue;
+        let dataUrl = cache.get(rawSrc);
+        if (dataUrl === undefined) {
+          const tfile = this.findVaultImage(rawSrc);
+          if (tfile) {
+            const buf = await this.app.vault.readBinary(tfile);
+            const bytes = new Uint8Array(buf);
+            let bin = "";
+            for (let i = 0; i < bytes.length; i += 8192) {
+              bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            }
+            dataUrl = `data:${mimeFor(tfile.extension)};base64,${btoa(bin)}`;
+          } else {
+            dataUrl = "";
+          }
+          cache.set(rawSrc, dataUrl);
+        }
+        if (dataUrl) {
+          const replaced = m[0].includes(" src=")
+            ? m[0].replace(/ src="[^"]*"/, ` src="${dataUrl}"`)
+            : m[0].replace("<img ", `<img src="${dataUrl}" `);
+          out = out.replace(m[0], replaced);
+        }
+      }
+      pagesHtml.push(out);
+    }
+    return { ...compiled, pagesHtml };
+  }
+
   private async exportHtmlFile(): Promise<void> {
     if (!this.file) return;
     const ast = parseReadout(this.rawText);
-    const compiled = compileReadout(ast, this.themeOverride || undefined);
+    const compiled = await this.inlineVaultImages(compileReadout(ast, this.themeOverride || undefined));
     const css = await this.plugin.readPluginCss();
     const plotly = this.plugin.settings.embedPlotlyInExport
       ? { inline: await readPlotlySource(this.plugin) }
@@ -291,7 +372,7 @@ export class ReadoutView extends TextFileView {
   private async printPdf(): Promise<void> {
     if (!this.file) return;
     const ast = parseReadout(this.rawText);
-    const compiled = compileReadout(ast, this.themeOverride || undefined);
+    const compiled = await this.inlineVaultImages(compileReadout(ast, this.themeOverride || undefined));
     const css = await this.plugin.readPluginCss();
     // The print window is transient, so it always inlines Plotly and works offline.
     const html = buildStandaloneHtml(this.file.basename, compiled, css, { inline: await readPlotlySource(this.plugin) });

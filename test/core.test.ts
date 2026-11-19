@@ -242,4 +242,105 @@ Extra slot content
     expect(undocumented).toEqual([]);
     expect(codes.size).toBeGreaterThan(20);
   });
+
+  test("compiles section, callout, image, bar, scatter (with OLS), heatmap, and grouped table headers", () => {
+    const md = `---
+readout: true
+---
+
+\`\`\`block:section
+number: PART 01
+title: Valuation & Positioning
+subtitle: Peer multiples vs growth
+points:
+  - [01, Scatter regression]
+  - [02, Sensitivity grid]
+\`\`\`
+
+---
+
+@layout: split-50-50
+@source: Bloomberg & Filings
+
+## Peers trade closely along the growth-multiple regression line
+
+\`\`\`chart:scatter
+title: EV/EBITDA vs Growth
+trendline: true
+points:
+  - { label: Peer A, x: 10, y: 12, tone: em }
+  - { label: Peer B, x: 20, y: 18, tone: pos }
+  - { label: Peer C, x: 30, y: 24 }
+\`\`\`
+
+\`\`\`block:callout
+tag: Key Takeaway
+tone: pos
+body: Strong R² confirms multiple expansion tracks top-line acceleration.
+source: "[[Peer Model]]"
+\`\`\`
+
++++
+
+| | [span:2] Actual | [span:2] Forecast |
+| Metric | 24A | 25A | 26E | 27E |
+| :--- | ---: | ---: | ---: | ---: |
+| Revenue ($B) | 10.2 | 13.5 | 18.1 | 24.0 |
+| [muted] YoY % | +22% | +32% | +34% | +33% |
+
+\`\`\`block:image
+title: Architecture Diagram
+src: "05 Obsidian/Attachment/arch.png"
+caption: System overview
+\`\`\`
+
+---
+
+@layout: split-50-50
+@source: Company Model
+
+## Grouped bars and heatmap compile cleanly
+
+\`\`\`chart:bar
+title: Revenue by Region
+x: [25A, 26E]
+series:
+  - { name: US, y: [12, 16] }
+  - { name: EMEA, y: [8, 10] }
+\`\`\`
+
++++
+
+\`\`\`chart:heatmap
+title: DCF Matrix
+x: ["2%", "3%"]
+y: ["8%", "9%"]
+z:
+  - [210, 240]
+  - [180, 200]
+valFmt: "\${:.0f}"
+\`\`\`
+`;
+    const ast = parseReadout(md);
+    expect(ast.pages[0].layoutId).toBe("section");
+    const compiled = compileReadout(ast);
+    expect(compiled.diagnostics).toEqual([]);
+    expect(compiled.charts.length).toBe(3);
+
+    // Scatter chart with sibling callout in slot 1 gets auto-reduced height (< full 460 - 28 = 432)
+    const scatter = compiled.charts[0];
+    expect(scatter.spec.heightPx).toBeLessThan(400);
+    expect(scatter.spec.data.some((tr) => String(tr.name || "").startsWith("OLS (R²=1.00)"))).toBe(true);
+
+    // Table super-header and muted row render properly
+    expect(compiled.pagesHtml[1]).toContain('colspan="2"');
+    expect(compiled.pagesHtml[1]).toContain("row-superhead");
+    expect(compiled.pagesHtml[1]).toContain("row-muted");
+    expect(compiled.pagesHtml[1]).toContain('data-ro-src="05 Obsidian/Attachment/arch.png"');
+
+    // requireSource style check flags content pages missing @source, skips chromeless section
+    const noSrc = parseReadout(`---\nreadout: true\n---\n\`\`\`block:section\ntitle: Part 1\n\`\`\`\n---\n@layout: single\n## Missing source page\n- Bullet\n`);
+    const styleDiags = lintStyle(noSrc, { requireActionTitle: true, requireSource: true });
+    expect(styleDiags.map((d) => `${d.location}:${d.code}`)).toEqual(["P2 (L8):STYLE_MISSING_SOURCE"]);
+  });
 });

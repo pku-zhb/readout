@@ -8,13 +8,15 @@ import type { Diagnostic, ReadoutAST } from "./types";
 export interface StyleRules {
   /** Content pages (non-chromeless layouts) must have a `## ` title. */
   requireActionTitle?: boolean;
+  /** Content pages (non-chromeless layouts) must carry a `@source:` footer. */
+  requireSource?: boolean;
   /** Max width of one Markdown bullet; CJK chars count 1, other chars 0.55. */
   maxBulletWidth?: number;
   /** Phrases that must not appear in titles, takeaways, Markdown, or block text. */
   bannedPhrases?: string[];
 }
 
-export const STYLE_RULE_KEYS = ["requireActionTitle", "maxBulletWidth", "bannedPhrases"] as const;
+export const STYLE_RULE_KEYS = ["requireActionTitle", "requireSource", "maxBulletWidth", "bannedPhrases"] as const;
 
 export function textWidth(s: string): number {
   let w = 0;
@@ -50,6 +52,15 @@ export function lintStyle(readout: ReadoutAST, rules: StyleRules): Diagnostic[] 
         location: `${page.label} (L${page.startLine})`,
         message: "Content page has no `## ` title.",
         fix: "Add a `## ` line stating the page's conclusion.",
+      });
+    }
+    if (rules.requireSource && layout && !layout.chromeless && !page.sourceLeft && !page.sourceRight) {
+      diags.push({
+        severity: "WARN",
+        code: "STYLE_MISSING_SOURCE",
+        location: `${page.label} (L${page.startLine})`,
+        message: "Content page has no `@source:` attribution.",
+        fix: "Add `@source: <primary sources>` to ground this page's claims.",
       });
     }
     scanBanned(page.title, `${page.label} title`);

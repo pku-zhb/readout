@@ -274,7 +274,8 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
 
   const slots: SlotItem[][] = rawSlots.map((slotLines) => parseSlotItems(slotLines));
   const hasCoverBlock = slots.some((sl) => sl.some((it) => it.kind === "block" && it.blockType === "cover"));
-  const layoutId = explicitLayout || inferDefaultLayout(slots.length, index === 0, hasCoverBlock);
+  const hasSectionBlock = slots.some((sl) => sl.some((it) => it.kind === "block" && it.blockType === "section"));
+  const layoutId = explicitLayout || inferDefaultLayout(slots.length, index === 0, hasCoverBlock, hasSectionBlock);
 
   return {
     index,

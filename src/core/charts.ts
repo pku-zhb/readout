@@ -39,9 +39,12 @@ function buildBasePlotly(
   const tok = ctx.theme.tokens;
   const headerDeduct = title || unit ? 28 : 0;
   const takeawayDeduct = ctx.hasTakeaway ? 52 : 0;
+  const siblingDeduct = ctx.siblingHeightEstPx || 0;
+  const visualCount = Math.max(1, ctx.visualItemCount || 1);
+  const perVisualBudget = Math.floor((ctx.slotDim.heightPx - takeawayDeduct - siblingDeduct) / visualCount);
   const computedHeight = Math.max(
     180,
-    heightOverride ? Number(heightOverride) : ctx.slotDim.heightPx - headerDeduct - takeawayDeduct
+    heightOverride ? Number(heightOverride) : perVisualBudget - headerDeduct
   );
 
   const legendNames: string[] = [];
@@ -763,8 +766,10 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
     summary: "Ordered horizontal bar chart for peer rankings, cost curves, or segment comparisons.",
     fields: [
       ...CHART_COMMON,
-      { key: "items", kind: "list", required: true, type: "[label, value, tone?][]", desc: "Bars top to bottom. `tone`: `em | pos | neg`; others render pale." },
+      { key: "items", kind: "list", required: true, type: "[label, value, tone?][]", desc: "Bars top to bottom. `tone`: `em | pos | neg | warn`; others render pale." },
       { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Bar label format. ${FMT_DESC}` },
+      { key: "xRange", kind: "list", type: RANGE_TYPE, desc: "X-axis range override." },
+      { key: "ref", kind: "map", type: "{ x, label?, color? }", desc: "Dashed vertical reference line (e.g. peer median)." },
     ],
     example: `title: 云厂商 AI Capex 对比\nunit: USD Billions\nitems:\n  - [Amazon, 105, em]\n  - [Microsoft, 88]\n  - [Google, 75]`,
     compile(data, ctx) {
@@ -777,10 +782,20 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         const t = String((Array.isArray(it) ? it[2] : it.tone) || "").toLowerCase();
         if (t === "pos") return tok.pos;
         if (t === "neg") return tok.neg;
+        if (t === "warn") return tok.warn;
         if (t === "em") return tok.secondary;
         return pal.paleBar;
       });
-      const maxV = Math.max(...vals.map(Math.abs), 1);
+      const maxV = Math.max(0, ...vals, data?.ref?.x !== undefined ? Number(data.ref.x) : 0);
+      const minV = Math.min(0, ...vals, data?.ref?.x !== undefined ? Number(data.ref.x) : 0);
+      const span = Math.max(1, maxV - minV);
+      const xRange =
+        data?.xRange || [
+          minV < 0 ? Number((minV - span * 0.2).toFixed(2)) : 0,
+          maxV > 0 ? Number((maxV + span * 0.2).toFixed(2)) : 0,
+        ];
+      const maxLblW = Math.max(4, ...labels.map((l) => cjkWidth(l.split(/<br\s*\/?>/i).sort((a, b) => b.length - a.length)[0])));
+      const leftMargin = Math.min(200, Math.max(88, Math.round(maxLblW * 12 + 18)));
       const fmt = data?.valFmt;
       const trace = {
         type: "bar",
@@ -793,12 +808,145 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         textfont: { size: 11, color: pal.textColor },
         showlegend: false,
       };
+      const shapes: any[] = [];
+      const annotations: any[] = [];
+      if (data?.ref?.x !== undefined) {
+        const rx = Number(data.ref.x);
+        const rc = data.ref.color || tok.primary;
+        shapes.push({
+          type: "line",
+          xref: "x",
+          x0: rx,
+          x1: rx,
+          yref: "paper",
+          y0: 0,
+          y1: 1,
+          line: { color: rc, width: 1.5, dash: "dash" },
+        });
+        if (data.ref.label) {
+          annotations.push({
+            xref: "x",
+            x: rx,
+            xanchor: "left",
+            xshift: 5,
+            yref: "paper",
+            y: 1,
+            yanchor: "top",
+            text: `<b>${data.ref.label}</b>`,
+            showarrow: false,
+            bgcolor: pal.badgeBg,
+            font: { size: 10.5, color: rc },
+          });
+        }
+      }
       return buildBasePlotly(
         [trace],
         {
-          xaxis: { type: "linear", range: [0, Number((maxV * 1.18).toFixed(2))], showgrid: true, gridcolor: pal.gridColor },
+          xaxis: { type: "linear", range: xRange, showgrid: true, gridcolor: pal.gridColor },
           yaxis: { type: "category", showgrid: false, zeroline: false },
-          margin: { l: 96, r: 36 },
+          shapes,
+          annotations,
+          margin: { l: leftMargin, r: 38 },
+        },
+        ctx,
+        data?.title,
+        data?.unit,
+        data?.height
+      );
+    },
+  },
+  {
+    id: "bar",
+    summary: "Grouped or single-series vertical column chart for period or peer comparisons with optional reference line.",
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Category axis labels." },
+      { key: "series", kind: "list", required: true, type: SERIES_BAR_TYPE, desc: "One or more bar series." },
+      { key: "barmode", kind: "string", type: "group | stack", desc: "Bar arrangement. Default `group`." },
+      { key: "barFmt", kind: "string", type: FMT_TYPE, desc: `Bar label format. ${FMT_DESC}` },
+      { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix, e.g. `$`." },
+      { key: "ticksuffix", kind: "string", type: "string", desc: "Y-axis tick suffix, e.g. `%`." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range override." },
+      { key: "ref", kind: "map", type: "{ y, label?, color? }", desc: "Dashed horizontal reference line." },
+    ],
+    example: `title: 季度营收同比对比\nunit: USD Billions\nx: [25Q1, 25Q2, 25Q3, 25Q4]\nseries:\n  - { name: 实际营收, y: [18.2, 21.4, 24.8, 28.1] }\n  - { name: 市场一致预期, y: [17.8, 20.5, 23.1, 26.4] }`,
+    compile(data, ctx) {
+      const tok = ctx.theme.tokens;
+      const pal = ctx.theme.chartPalette;
+      const x: string[] = data?.x || [];
+      const series: any[] = data?.series || [];
+      const barmode = data?.barmode === "stack" ? "stack" : "group";
+      const allY = series.flatMap((s) => (s.y || []).map(Number));
+      const stackedMax =
+        barmode === "stack"
+          ? x.map((_, i) => series.reduce((acc, s) => acc + Math.max(0, Number(s.y?.[i] || 0)), 0))
+          : allY;
+      const refY = data?.ref?.y !== undefined ? Number(data.ref.y) : undefined;
+      const maxY = Math.max(0, ...stackedMax, refY ?? 0);
+      const minY = Math.min(0, ...allY, refY ?? 0);
+      const span = Math.max(1, maxY - minY);
+      const yRange =
+        data?.yRange || [
+          minY < 0 ? Number((minY - span * 0.18).toFixed(2)) : 0,
+          maxY > 0 ? Number((maxY + span * 0.2).toFixed(2)) : 0,
+        ];
+      const defaultColors = [tok.secondary, pal.paleBar, tok.pos, tok.sky, tok.warn];
+      const traces: any[] = series.map((s, idx) => {
+        const col = s.color || defaultColors[idx % defaultColors.length];
+        const ys = (s.y || []).map(Number);
+        return {
+          name: s.name,
+          type: "bar",
+          x,
+          y: ys,
+          marker: { color: col },
+          text: s.text || ys.map((v: number) => fmtNum(v, data?.barFmt)),
+          textposition: barmode === "stack" ? "inside" : "outside",
+          textfont: { size: 10.5, color: barmode === "stack" ? "#FFFFFF" : pal.textColor },
+          hovertemplate: `%{x}<br>${s.name}: %{y}<extra></extra>`,
+        };
+      });
+      const shapes: any[] = [];
+      const annotations: any[] = [];
+      if (refY !== undefined) {
+        const rc = data.ref.color || tok.neg;
+        shapes.push({
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: "y",
+          y0: refY,
+          y1: refY,
+          line: { color: rc, width: 1.8, dash: "dash" },
+        });
+        if (data.ref.label) {
+          annotations.push({
+            xref: "paper",
+            x: 0.01,
+            xanchor: "left",
+            yref: "y",
+            y: refY,
+            yanchor: "bottom",
+            yshift: 4,
+            text: `<b>${data.ref.label}</b>`,
+            showarrow: false,
+            bgcolor: pal.badgeBg,
+            font: { size: 10.5, color: rc },
+          });
+        }
+      }
+      return buildBasePlotly(
+        traces,
+        {
+          barmode,
+          yaxis: {
+            range: yRange,
+            tickprefix: data?.tickprefix || "",
+            ticksuffix: data?.ticksuffix || "",
+          },
+          shapes,
+          annotations,
         },
         ctx,
         data?.title,
@@ -809,7 +957,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   },
   {
     id: "line",
-    summary: "Clean multi-series trend line chart with endpoint or point callouts.",
+    summary: "Clean multi-series trend line chart with optional point labels, yRange, and reference line.",
     fields: [
       ...CHART_COMMON,
       { key: "x", kind: "list", required: true, type: "string[]", desc: "Period labels." },
@@ -817,18 +965,37 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         key: "series",
         kind: "list",
         required: true,
-        type: `{ name, y: number[], color?, dash?: ${LINE_DASH}, showLabels?: boolean }[]`,
+        type: `{ name, y: (number | null)[], color?, dash?: ${LINE_DASH}, showLabels?: boolean }[]`,
         desc: "Lines; `showLabels` prints every point value.",
       },
       { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Point label format. ${FMT_DESC}` },
       { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix." },
       { key: "ticksuffix", kind: "string", type: "string", desc: "Y-axis tick suffix, e.g. `%`." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range override." },
+      { key: "ref", kind: "map", type: "{ y, label?, color? }", desc: "Dashed horizontal reference line." },
     ],
     example: `title: 毛利率趋势对比\nunit: "%"\nx: [24Q1, 24Q2, 24Q3, 24Q4]\nseries:\n  - { name: 公司 A, y: [42, 46, 51, 55] }\n  - { name: 公司 B, y: [35, 36, 38, 39] }`,
     compile(data, ctx) {
+      const tok = ctx.theme.tokens;
       const pal = ctx.theme.chartPalette;
       const x: string[] = data?.x || [];
       const series: any[] = data?.series || [];
+      const hasLabels = series.some((s) => s.showLabels);
+      const nums = series
+        .flatMap((s) => s.y || [])
+        .filter((v: any) => v !== null && v !== undefined)
+        .map(Number);
+      if (data?.ref?.y !== undefined) nums.push(Number(data.ref.y));
+      let yRange = data?.yRange;
+      if (!yRange && hasLabels && nums.length > 0) {
+        const minV = Math.min(...nums);
+        const maxV = Math.max(...nums);
+        const span = Math.max(1, maxV - minV);
+        yRange = [
+          Number((minV >= 0 ? Math.max(0, minV - span * 0.12) : minV - span * 0.15).toFixed(2)),
+          Number((maxV + span * 0.22).toFixed(2)),
+        ];
+      }
       const traces = series.map((s, idx) => ({
         name: s.name,
         type: "scatter",
@@ -837,12 +1004,374 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         y: s.y,
         line: { color: s.color || pal.colorway[idx % pal.colorway.length], width: 2.6, dash: s.dash || "solid" },
         marker: { size: 7 },
-        text: s.showLabels ? (s.y || []).map((v: number) => fmtNum(v, data?.valFmt)) : undefined,
+        text: s.showLabels
+          ? (s.y || []).map((v: any) => (v !== null && v !== undefined ? fmtNum(Number(v), data?.valFmt) : ""))
+          : undefined,
         textposition: "top center",
       }));
+      const shapes: any[] = [];
+      const annotations: any[] = [];
+      if (data?.ref?.y !== undefined) {
+        const ry = Number(data.ref.y);
+        const rc = data.ref.color || tok.neg;
+        shapes.push({
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: "y",
+          y0: ry,
+          y1: ry,
+          line: { color: rc, width: 1.6, dash: "dash" },
+        });
+        if (data.ref.label) {
+          annotations.push({
+            xref: "paper",
+            x: 0.01,
+            xanchor: "left",
+            yref: "y",
+            y: ry,
+            yanchor: "bottom",
+            yshift: 4,
+            text: `<b>${data.ref.label}</b>`,
+            showarrow: false,
+            bgcolor: pal.badgeBg,
+            font: { size: 10.5, color: rc },
+          });
+        }
+      }
       return buildBasePlotly(
         traces,
-        { yaxis: { ticksuffix: data?.ticksuffix || "", tickprefix: data?.tickprefix || "" } },
+        {
+          yaxis: {
+            ticksuffix: data?.ticksuffix || "",
+            tickprefix: data?.tickprefix || "",
+            ...(yRange ? { range: yRange } : {}),
+          },
+          shapes,
+          annotations,
+        },
+        ctx,
+        data?.title,
+        data?.unit,
+        data?.height
+      );
+    },
+  },
+  {
+    id: "scatter",
+    summary: "Peer positioning / valuation scatter or bubble chart with optional quadrant crosshairs and OLS regression line.",
+    fields: [
+      ...CHART_COMMON,
+      {
+        key: "points",
+        kind: "list",
+        required: true,
+        type: "({ label, x, y, size?, group?, tone?, pos? } | [label, x, y, tone?])[]",
+        desc: "Data points. `tone` (`em | pos | neg | warn`) highlights key peers; `size` scales bubbles; `pos` sets Plotly textposition (default `top center`).",
+      },
+      { key: "xLabel", kind: "string", type: "string", desc: "X-axis title." },
+      { key: "yLabel", kind: "string", type: "string", desc: "Y-axis title." },
+      { key: "xPrefix", kind: "string", type: "string", desc: "X-axis tick prefix." },
+      { key: "xSuffix", kind: "string", type: "string", desc: "X-axis tick suffix, e.g. `%`." },
+      { key: "yPrefix", kind: "string", type: "string", desc: "Y-axis tick prefix." },
+      { key: "ySuffix", kind: "string", type: "string", desc: "Y-axis tick suffix, e.g. `x`." },
+      { key: "xRange", kind: "list", type: RANGE_TYPE, desc: "X-axis range override." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range override." },
+      { key: "xRef", kind: "map", type: "{ x, label? }", desc: "Vertical dashed median/threshold line." },
+      { key: "yRef", kind: "map", type: "{ y, label? }", desc: "Horizontal dashed median/threshold line." },
+      { key: "trendline", kind: "boolean", type: "boolean", desc: "Overlay OLS linear regression line with R² label." },
+    ],
+    example: `title: 全球半导体同业估值回归\nunit: 27E EV/EBITDA vs 营收增速\nxLabel: 27E 营收增速 (%)\nyLabel: 27E EV/EBITDA (x)\nxSuffix: "%"\nySuffix: "x"\ntrendline: true\npoints:\n  - { label: NVDA, x: 38, y: 24.5, tone: em }\n  - { label: AMD, x: 26, y: 19.2 }\n  - { label: AVGO, x: 22, y: 21.0 }\n  - { label: MU, x: 31, y: 9.8, tone: pos }`,
+    compile(data, ctx) {
+      const tok = ctx.theme.tokens;
+      const pal = ctx.theme.chartPalette;
+      const rawPts: any[] = Array.isArray(data?.points) ? data.points : [];
+      const pts = rawPts.map((p) => {
+        if (Array.isArray(p)) {
+          return { label: String(p[0] ?? ""), x: Number(p[1] ?? 0), y: Number(p[2] ?? 0), tone: p[3] };
+        }
+        return {
+          label: String(p?.label ?? ""),
+          x: Number(p?.x ?? 0),
+          y: Number(p?.y ?? 0),
+          size: p?.size !== undefined ? Number(p.size) : undefined,
+          group: p?.group ? String(p.group) : undefined,
+          tone: p?.tone,
+          pos: p?.pos ? String(p.pos) : undefined,
+        };
+      });
+
+      const xs = pts.map((p) => p.x);
+      const ys = pts.map((p) => p.y);
+      const minX = Math.min(...xs, data?.xRef?.x !== undefined ? Number(data.xRef.x) : Infinity);
+      const maxX = Math.max(...xs, data?.xRef?.x !== undefined ? Number(data.xRef.x) : -Infinity);
+      const minY = Math.min(...ys, data?.yRef?.y !== undefined ? Number(data.yRef.y) : Infinity);
+      const maxY = Math.max(...ys, data?.yRef?.y !== undefined ? Number(data.yRef.y) : -Infinity);
+      const spanX = Math.max(1, maxX - minX);
+      const spanY = Math.max(1, maxY - minY);
+      const xRange = data?.xRange || [Number((minX - spanX * 0.18).toFixed(2)), Number((maxX + spanX * 0.2).toFixed(2))];
+      const yRange = data?.yRange || [Number((minY - spanY * 0.16).toFixed(2)), Number((maxY + spanY * 0.22).toFixed(2))];
+
+      const sizes = pts.map((p) => p.size).filter((v): v is number => v !== undefined);
+      const maxSz = sizes.length ? Math.max(...sizes, 1) : 1;
+      const toMarkerSize = (sz?: number) => (sz !== undefined ? Math.max(9, Math.min(28, 9 + (sz / maxSz) * 19)) : 10);
+
+      const toneCol = (t?: string) => {
+        const s = String(t || "").toLowerCase();
+        if (s === "pos") return tok.pos;
+        if (s === "neg") return tok.neg;
+        if (s === "warn") return tok.warn;
+        if (s === "em") return tok.secondary;
+        return pal.mutedText;
+      };
+
+      const hasGroups = pts.some((p) => p.group);
+      const traces: any[] = [];
+      if (hasGroups) {
+        const groups = Array.from(new Set(pts.map((p) => p.group || "其他")));
+        groups.forEach((g, idx) => {
+          const sub = pts.filter((p) => (p.group || "其他") === g);
+          const col = pal.colorway[idx % pal.colorway.length];
+          traces.push({
+            name: g,
+            type: "scatter",
+            mode: "markers+text",
+            x: sub.map((p) => p.x),
+            y: sub.map((p) => p.y),
+            text: sub.map((p) => p.label),
+            textposition: sub.map((p) => p.pos || "top center"),
+            textfont: { size: 10.5, color: pal.textColor },
+            marker: {
+              size: sub.map((p) => toMarkerSize(p.size)),
+              color: sub.map((p) => (p.tone ? toneCol(p.tone) : col)),
+              line: { color: pal.plotBg, width: 1.5 },
+            },
+            hovertemplate: "%{text}<br>X: %{x}<br>Y: %{y}<extra></extra>",
+          });
+        });
+      } else {
+        traces.push({
+          name: "Peers",
+          type: "scatter",
+          mode: "markers+text",
+          x: xs,
+          y: ys,
+          text: pts.map((p) => p.label),
+          textposition: pts.map((p) => p.pos || "top center"),
+          textfont: { size: 10.5, color: pal.textColor },
+          marker: {
+            size: pts.map((p) => toMarkerSize(p.size)),
+            color: pts.map((p) => toneCol(p.tone)),
+            line: { color: pal.plotBg, width: 1.5 },
+          },
+          showlegend: false,
+          hovertemplate: "%{text}<br>X: %{x}<br>Y: %{y}<extra></extra>",
+        });
+      }
+
+      const shapes: any[] = [];
+      const annotations: any[] = [];
+
+      if (data?.trendline && pts.length >= 2) {
+        const n = pts.length;
+        const meanX = xs.reduce((a, b) => a + b, 0) / n;
+        const meanY = ys.reduce((a, b) => a + b, 0) / n;
+        let num = 0;
+        let den = 0;
+        for (let i = 0; i < n; i++) {
+          num += (xs[i] - meanX) * (ys[i] - meanY);
+          den += (xs[i] - meanX) ** 2;
+        }
+        if (den > 1e-9) {
+          const slope = num / den;
+          const intercept = meanY - slope * meanX;
+          const ssTot = ys.reduce((a, y) => a + (y - meanY) ** 2, 0);
+          const ssRes = ys.reduce((a, y, i) => a + (y - (slope * xs[i] + intercept)) ** 2, 0);
+          const r2 = ssTot > 1e-9 ? Math.max(0, 1 - ssRes / ssTot) : 0;
+          const tx0 = Math.min(...xs);
+          const tx1 = Math.max(...xs);
+          traces.push({
+            name: `OLS (R²=${r2.toFixed(2)})`,
+            type: "scatter",
+            mode: "lines",
+            x: [tx0, tx1],
+            y: [slope * tx0 + intercept, slope * tx1 + intercept],
+            line: { color: pal.axisColor, width: 1.8, dash: "dash" },
+            hoverinfo: "skip",
+          });
+        }
+      }
+
+      if (data?.xRef?.x !== undefined) {
+        const rx = Number(data.xRef.x);
+        shapes.push({
+          type: "line",
+          xref: "x",
+          x0: rx,
+          x1: rx,
+          yref: "paper",
+          y0: 0,
+          y1: 1,
+          line: { color: pal.axisColor, width: 1.2, dash: "dot" },
+        });
+        if (data.xRef.label) {
+          annotations.push({
+            xref: "x",
+            x: rx,
+            xanchor: "left",
+            xshift: 4,
+            yref: "paper",
+            y: 1,
+            yanchor: "top",
+            text: data.xRef.label,
+            showarrow: false,
+            bgcolor: pal.badgeBg,
+            font: { size: 10, color: pal.mutedText },
+          });
+        }
+      }
+      if (data?.yRef?.y !== undefined) {
+        const ry = Number(data.yRef.y);
+        shapes.push({
+          type: "line",
+          xref: "paper",
+          x0: 0,
+          x1: 1,
+          yref: "y",
+          y0: ry,
+          y1: ry,
+          line: { color: pal.axisColor, width: 1.2, dash: "dot" },
+        });
+        if (data.yRef.label) {
+          annotations.push({
+            xref: "paper",
+            x: 0.99,
+            xanchor: "right",
+            yref: "y",
+            y: ry,
+            yanchor: "bottom",
+            yshift: 3,
+            text: data.yRef.label,
+            showarrow: false,
+            bgcolor: pal.badgeBg,
+            font: { size: 10, color: pal.mutedText },
+          });
+        }
+      }
+
+      return buildBasePlotly(
+        traces,
+        {
+          xaxis: {
+            type: "linear",
+            range: xRange,
+            showgrid: true,
+            gridcolor: pal.gridColor,
+            zeroline: false,
+            title: data?.xLabel ? { text: data.xLabel, font: { size: 11, color: pal.mutedText }, standoff: 6 } : undefined,
+            tickprefix: data?.xPrefix || "",
+            ticksuffix: data?.xSuffix || "",
+          },
+          yaxis: {
+            range: yRange,
+            zeroline: false,
+            title: data?.yLabel ? { text: data.yLabel, font: { size: 11, color: pal.mutedText }, standoff: 6 } : undefined,
+            tickprefix: data?.yPrefix || "",
+            ticksuffix: data?.ySuffix || "",
+          },
+          shapes,
+          annotations,
+          margin: { b: data?.xLabel ? 44 : 32, l: data?.yLabel ? 56 : 42, r: 22 },
+        },
+        ctx,
+        data?.title,
+        data?.unit,
+        data?.height
+      );
+    },
+  },
+  {
+    id: "heatmap",
+    summary: "Numeric 2D sensitivity, seasonality, or correlation heatmap with auto-contrasted value labels.",
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Column labels." },
+      { key: "y", kind: "list", required: true, type: "string[]", desc: "Row labels (top to bottom)." },
+      { key: "z", kind: "list", required: true, type: "number[][]", desc: "2D numeric matrix aligned with `y` (rows) × `x` (cols)." },
+      { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Cell value format. ${FMT_DESC}` },
+      { key: "colorscale", kind: "string", type: "diverging | blue | teal", desc: "Color ramp. Default `diverging` (red → neutral → teal)." },
+      { key: "zmid", kind: "number", type: "number", desc: "Optional midpoint for diverging scale (e.g. `0` or spot price)." },
+    ],
+    example: `title: DCF 每股估值敏感度热力图\nunit: USD / Share\nx: ["g=2.0%", "g=2.5%", "g=3.0%"]\ny: ["WACC 8.0%", "WACC 9.0%", "WACC 10.0%"]\nz:\n  - [218, 234, 254]\n  - [182, 194, 208]\n  - [155, 164, 174]\nvalFmt: "\${:.0f}"\nzmid: 190`,
+    compile(data, ctx) {
+      const pal = ctx.theme.chartPalette;
+      const x: string[] = data?.x || [];
+      const y: string[] = [...(data?.y || [])].reverse();
+      const z: number[][] = [...(data?.z || [])].reverse().map((row: any[]) => (row || []).map(Number));
+      const flat = z.flat().filter((v) => Number.isFinite(v));
+      const minZ = Math.min(...flat, 0);
+      const maxZ = Math.max(...flat, 1);
+      const spanZ = Math.max(1e-9, maxZ - minZ);
+      const csName = String(data?.colorscale || "diverging").toLowerCase();
+      const colorscale =
+        csName === "blue"
+          ? [
+              [0, ctx.theme.isDark ? "#162338" : "#F1F5F9"],
+              [0.5, ctx.theme.isDark ? "#1D4ED8" : "#93C5FD"],
+              [1, ctx.theme.isDark ? "#60A5FA" : "#1E3A8A"],
+            ]
+          : csName === "teal"
+          ? [
+              [0, ctx.theme.isDark ? "#162338" : "#F0FDFA"],
+              [0.5, "#5EEAD4"],
+              [1, "#0F766E"],
+            ]
+          : [
+              [0, ctx.theme.isDark ? "#991B1B" : "#FCA5A5"],
+              [0.5, ctx.theme.isDark ? "#1E293B" : "#F8FAFC"],
+              [1, ctx.theme.isDark ? "#0F766E" : "#5EEAD4"],
+            ];
+
+      const trace: any = {
+        type: "heatmap",
+        x,
+        y,
+        z,
+        colorscale,
+        showscale: false,
+        xgap: 2,
+        ygap: 2,
+        hovertemplate: "%{y} · %{x}: %{z}<extra></extra>",
+      };
+      if (data?.zmid !== undefined) trace.zmid = Number(data.zmid);
+
+      const annotations: any[] = [];
+      z.forEach((row, rIdx) => {
+        row.forEach((val, cIdx) => {
+          const norm = (val - minZ) / spanZ;
+          const darkCell = (csName === "blue" || csName === "teal") && norm > 0.65 && !ctx.theme.isDark;
+          annotations.push({
+            x: x[cIdx],
+            y: y[rIdx],
+            text: `<b>${fmtNum(val, data?.valFmt)}</b>`,
+            showarrow: false,
+            font: { size: 11.5, color: darkCell ? "#FFFFFF" : pal.textColor },
+          });
+        });
+      });
+
+      const maxLblW = Math.max(4, ...y.map((l) => cjkWidth(l)));
+      const leftMargin = Math.min(160, Math.max(76, Math.round(maxLblW * 11 + 16)));
+      return buildBasePlotly(
+        [trace],
+        {
+          xaxis: { type: "category", showgrid: false, side: "top" },
+          yaxis: { type: "category", showgrid: false, zeroline: false },
+          annotations,
+          showlegend: false,
+          margin: { t: 34, l: leftMargin, r: 16, b: 18 },
+        },
         ctx,
         data?.title,
         data?.unit,
