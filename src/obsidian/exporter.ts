@@ -5,6 +5,11 @@ import { escapeHtml } from "../core/markdown";
 /** How the exported HTML gets Plotly: inlined bundled source (offline) or the pinned CDN URL. */
 export type PlotlyEmbed = { inline: string } | { cdn: true };
 
+export interface ExportHtmlOptions {
+  /** When set, emit a chromeless 1280×720 single-page document for offscreen PNG capture. */
+  capturePageIndex?: number;
+}
+
 /**
  * Build a single HTML file with pages, CSS, and chart specs inlined. Plotly is either inlined
  * (renders offline, ~4.6 MB) or loaded from the CDN at the same pinned version (needs network).
@@ -13,14 +18,70 @@ export function buildStandaloneHtml(
   title: string,
   compiled: CompiledReadout,
   pluginCss: string,
-  plotly: PlotlyEmbed
+  plotly: PlotlyEmbed,
+  opts?: ExportHtmlOptions
 ): string {
   const plotlyTag =
     "inline" in plotly
       ? `<script>${plotly.inline.replace(/<\/script/gi, "<\\/script")}</script>`
       : `<script src="${PLOTLY_CDN_URL}"></script>`;
+
+  if (opts?.capturePageIndex !== undefined) {
+    const idx = Math.max(0, Math.min(compiled.pagesHtml.length - 1, opts.capturePageIndex));
+    const pageHtml = compiled.pagesHtml[idx] || "";
+    const pageLabel = `P${idx + 1}`;
+    const pageCharts = compiled.charts
+      .filter((c) => c.pageLabel === pageLabel)
+      .map((c) => ({ domId: c.domId, data: c.spec.data, layout: c.spec.layout, config: c.spec.config }));
+    const chartsJson = JSON.stringify(pageCharts).replace(/<\//g, "<\\/");
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)} - ${pageLabel}</title>
+  ${plotlyTag}
+  <style>
+    html, body { margin: 0; padding: 0; width: 1280px; height: 720px; overflow: hidden; background: #FFF; }
+    ${pluginCss}
+    .ro-view-root { height: 720px; }
+    .ro-page-shell { width: 1280px; height: 720px; box-shadow: none; border-radius: 0; }
+    .ro-page { transform: none !important; }
+  </style>
+</head>
+<body>
+  <div class="ro-view-root" style="${compiled.cssVarsStyle}; --ro-scale: 1;">
+    <div class="ro-page-shell is-current">${pageHtml}</div>
+  </div>
+  <script>
+    const CHARTS = ${chartsJson};
+    window.addEventListener("load", async () => {
+      for (const c of CHARTS) {
+        const el = document.getElementById(c.domId);
+        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
+      }
+      window.__ready = true;
+    });
+  </script>
+</body>
+</html>`;
+  }
+
   const shells = compiled.pagesHtml
-    .map((pHtml, i) => `<div class="ro-page-shell${i === 0 ? " is-current" : ""}">${pHtml}</div>`)
+    .map((pHtml, i) => `<div class="ro-page-shell${i === 0 ? " is-current" : ""}" data-index="${i}">${pHtml}</div>`)
+    .join("\n");
+
+  const outlineItems = compiled.outline
+    .map((item) => {
+      const cls = [
+        "ro-outline-item",
+        item.isCover ? "is-cover" : "",
+        item.isSection ? "is-section" : "",
+        item.index === 0 ? "is-active" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      return `<button class="${cls}" data-index="${item.index}" title="${escapeHtml(item.title)}"><span class="ro-outline-num">${escapeHtml(item.label)}</span><span class="ro-outline-title">${escapeHtml(item.title)}</span></button>`;
+    })
     .join("\n");
 
   const chartsJson = JSON.stringify(
@@ -43,9 +104,11 @@ export function buildStandaloneHtml(
     html, body { margin: 0; padding: 0; height: 100%; background: #EEF2F6; }
     ${pluginCss}
     @media print {
-      .ro-toolbar { display: none !important; }
+      .ro-toolbar, .ro-outline { display: none !important; }
+      .ro-body { display: block !important; overflow: visible !important; }
       .ro-stage { display: block !important; padding: 0 !important; overflow: visible !important; background: #FFF !important; }
       .ro-page-shell { display: block !important; margin: 0 !important; }
+      .ro-page-shell:last-child { page-break-after: auto !important; break-after: auto !important; }
     }
   </style>
 </head>
@@ -53,6 +116,7 @@ export function buildStandaloneHtml(
   <div class="ro-view-root" style="${compiled.cssVarsStyle}; --ro-scale: 0.9;">
     <div class="ro-toolbar">
       <div class="ro-toolbar-group">
+        <button class="ro-btn is-active" id="btn-outline">目录</button>
         <span class="ro-toolbar-title">${escapeHtml(title)}</span>
       </div>
       <div class="ro-toolbar-group">
@@ -61,15 +125,23 @@ export function buildStandaloneHtml(
         <button class="ro-btn" onclick="window.print()">打印 / 导出 PDF</button>
       </div>
     </div>
-    <div class="ro-stage" id="stage">
-      ${shells}
+    <div class="ro-body">
+      <aside class="ro-outline is-open" id="outline">
+        <div class="ro-outline-hd">结论目录 (${compiled.outline.length})</div>
+        <div class="ro-outline-list">${outlineItems}</div>
+      </aside>
+      <div class="ro-stage" id="stage">
+        ${shells}
+      </div>
     </div>
   </div>
   <script>
     const CHARTS = ${chartsJson};
     const root = document.querySelector(".ro-view-root");
+    const outline = document.getElementById("outline");
     const stage = document.getElementById("stage");
     const shells = [...document.querySelectorAll(".ro-page-shell")];
+    const navItems = [...document.querySelectorAll(".ro-outline-item")];
     let present = false;
     let cur = 0;
 
@@ -82,10 +154,29 @@ export function buildStandaloneHtml(
       root.style.setProperty("--ro-scale", s.toFixed(4));
     }
 
+    function setActiveNav(idx) {
+      navItems.forEach((el, i) => el.classList.toggle("is-active", i === idx));
+    }
+
     function setPage(idx) {
       cur = Math.max(0, Math.min(shells.length - 1, idx));
       shells.forEach((el, i) => el.classList.toggle("is-current", i === cur));
+      setActiveNav(cur);
     }
+
+    navItems.forEach((btn) => {
+      btn.onclick = () => {
+        const idx = Number(btn.getAttribute("data-index") || 0);
+        setPage(idx);
+        if (!present && shells[idx]) shells[idx].scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+    });
+
+    document.getElementById("btn-outline").onclick = () => {
+      const open = outline.classList.toggle("is-open");
+      document.getElementById("btn-outline").classList.toggle("is-active", open);
+      updateScale();
+    };
 
     document.getElementById("btn-scroll").onclick = () => {
       present = false;
@@ -109,12 +200,17 @@ export function buildStandaloneHtml(
       if (e.key === "Escape") document.getElementById("btn-scroll").click();
     });
     window.addEventListener("resize", updateScale);
-    window.addEventListener("load", () => {
+    window.addEventListener("load", async () => {
+      if (window.innerWidth < 1100) {
+        outline.classList.remove("is-open");
+        document.getElementById("btn-outline").classList.remove("is-active");
+      }
       updateScale();
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
-        if (el && window.Plotly) Plotly.newPlot(el, c.data, c.layout, c.config);
+        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
       }
+      window.__ready = true;
     });
   </script>
 </body>

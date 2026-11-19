@@ -60,12 +60,44 @@ export interface ChartMount {
   spec: CompiledPlotlySpec;
 }
 
+export interface OutlineEntry {
+  index: number;
+  label: string;
+  layoutId: string;
+  isCover: boolean;
+  isSection: boolean;
+  title: string;
+  sectionNumber?: string;
+}
+
 export interface CompiledReadout {
   theme: ThemeSpec;
   cssVarsStyle: string;
   pagesHtml: string[];
+  outline: OutlineEntry[];
   charts: ChartMount[];
   diagnostics: Diagnostic[];
+}
+
+function buildOutlineEntry(pg: PageAST): OutlineEntry {
+  let title = pg.title || "";
+  let sectionNumber: string | undefined;
+  const special = pg.slots.flat().find((it) => it.kind === "block" && (it.blockType === "cover" || it.blockType === "section"));
+  if (special && special.kind === "block") {
+    if (!title && special.parsed?.title) title = String(special.parsed.title);
+    if (special.blockType === "section" && special.parsed?.number) {
+      sectionNumber = String(special.parsed.number);
+    }
+  }
+  return {
+    index: pg.index,
+    label: pg.label,
+    layoutId: pg.layoutId,
+    isCover: pg.layoutId === "cover",
+    isSection: pg.layoutId === "section",
+    title: title || pg.label,
+    sectionNumber,
+  };
 }
 
 export function compileReadout(readout: ReadoutAST, themeOverride?: string): CompiledReadout {
@@ -81,11 +113,13 @@ export function compileReadout(readout: ReadoutAST, themeOverride?: string): Com
   const charts: ChartMount[] = [];
   const totalPages = readout.pages.length;
   const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts));
+  const outline = readout.pages.map(buildOutlineEntry);
 
   return {
     theme,
     cssVarsStyle,
     pagesHtml,
+    outline,
     charts,
     diagnostics,
   };

@@ -32,18 +32,4 @@ bun run deploy    # deploy pushed HEAD: release snapshot, vault plugin, skill Do
 bun cli/doctor.ts <readout.md> [--static-only] [--screenshots <dir>] [--json] [--reference]
 ```
 
-Plotly 2.35.2 is bundled (`plotly.js-dist-min`); the view, PDF print, and Doctor never touch the network. HTML exports reference the pinned CDN unless the "embed Plotly" setting is on. See `docs/plugin.md` for deploy, rollback, and all diagnostic codes.
-
-## Known Issues & Backlog
-
-**Next (Reader UX):**
-- Collapsible left Action-Title outline sidebar (`P01..Pn`) for 10-second scanning and direct page jump.
-- Native Obsidian hover preview (`hover-link`) on `[[wikilinks]]` for in-place source verification.
-- In-view `Cmd+F` text search and one-click copy current page as PNG.
-- Quieter reading toolbar (collapse author-facing diagnostics when passing).
-
-**Backend Stability Backlog (fix when hit):**
-- Replace the `window.open` + 900ms `setTimeout` PDF print flow with deterministic Electron `webContents.printToPDF()` waiting for `window.__ready`.
-- Call `Plotly.purge()` before re-rendering, debounce/serialize concurrent `renderReadout()` calls, and preserve scroll position across live reloads.
-- Pass large live-probe payloads to `obsidian-safe eval` via a temp JSON file instead of inline CLI `code=...` arguments to avoid `ARG_MAX` on 25+ page Readouts.
-- Sync toolbar active button state when exiting single-page view via `Esc`; HTML-escape diagnostics inside `drawerEl`.
+Plotly 2.35.2 is bundled (`plotly.js-dist-min`); the view, silent PDF export, PNG copy, and Doctor never touch the network. HTML exports reference the pinned CDN unless the "embed Plotly" setting is on. See `docs/plugin.md` for deploy, rollback, and all diagnostic codes.

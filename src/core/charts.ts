@@ -1200,6 +1200,21 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
             line: { color: pal.axisColor, width: 1.8, dash: "dash" },
             hoverinfo: "skip",
           });
+          if (!hasGroups) {
+            annotations.push({
+              xref: "paper",
+              x: 0.99,
+              xanchor: "right",
+              yref: "paper",
+              y: 0.02,
+              yanchor: "bottom",
+              text: `<b>OLS R² = ${r2.toFixed(2)}</b>`,
+              showarrow: false,
+              bgcolor: pal.badgeBg,
+              borderpad: 3,
+              font: { size: 10.5, color: pal.mutedText },
+            });
+          }
         }
       }
 

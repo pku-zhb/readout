@@ -40,6 +40,10 @@ export default class ReadoutPlugin extends Plugin {
     await this.loadCustomVaultThemes();
 
     this.registerView(VIEW_TYPE_READOUT, (leaf) => new ReadoutView(leaf, this));
+    this.registerHoverLinkSource(VIEW_TYPE_READOUT, {
+      display: "Readout",
+      defaultMod: false,
+    });
 
     this.addCommand({
       id: "toggle-readout-view",

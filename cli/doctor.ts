@@ -10,7 +10,8 @@
  * A live check that cannot run is an ERROR unless `--static-only` is passed explicitly.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
@@ -185,7 +186,7 @@ function obsidianRunning(): boolean {
   }
 }
 
-function buildEvalScript(): string {
+function writeProbePayload(): string {
   const charts = compiled.charts.map((c) => ({
     domId: c.domId,
     pageLabel: c.pageLabel,
@@ -194,8 +195,24 @@ function buildEvalScript(): string {
     layout: c.spec.layout,
     config: c.spec.config,
   }));
-  // Plain JS evaluated inside Obsidian. Keep it free of backticks.
+  const payload = {
+    css: stylesCss,
+    cssVars: compiled.cssVarsStyle,
+    pagesHtml: compiled.pagesHtml,
+    charts,
+    shotDir: screenshotsDir,
+    readoutRelPath: vaultRoot ? relative(vaultRoot, readoutPath).replace(/\\/g, "/") : "",
+  };
+  const filePath = join(tmpdir(), `readout-doctor-${process.pid}-${Date.now()}.json`);
+  writeFileSync(filePath, JSON.stringify(payload), "utf8");
+  return filePath;
+}
+
+function buildEvalScript(payloadPath: string): string {
+  // Plain JS evaluated inside Obsidian. Reads large payload from temp file to avoid CLI ARG_MAX limits.
   return `(async () => {
+  const fs = require("fs");
+  const path = require("path");
   const plugin = app.plugins.plugins["readout"];
   if (!plugin || !plugin.api || typeof plugin.api.ensurePlotly !== "function") {
     return JSON.stringify({ ok: false, reason: "readout plugin is not enabled in this vault, or it is older than this Doctor" });
@@ -205,12 +222,13 @@ function buildEvalScript(): string {
   catch (e) { return JSON.stringify({ ok: false, reason: "bundled Plotly failed to load: " + String(e && e.message || e) }); }
 
   const measurePages = ${measurePages.toString()};
-  const css = ${JSON.stringify(stylesCss)};
-  const cssVars = ${JSON.stringify(compiled.cssVarsStyle)};
-  const pagesHtml = ${JSON.stringify(compiled.pagesHtml)};
-  const charts = ${JSON.stringify(charts)};
-  const shotDir = ${JSON.stringify(screenshotsDir)};
-  const readoutRelPath = ${JSON.stringify(vaultRoot ? relative(vaultRoot, readoutPath).replace(/\\/g, "/") : "")};
+  const P = JSON.parse(fs.readFileSync(${JSON.stringify(payloadPath)}, "utf8"));
+  const css = P.css;
+  const cssVars = P.cssVars;
+  const pagesHtml = P.pagesHtml;
+  const charts = P.charts;
+  const shotDir = P.shotDir;
+  const readoutRelPath = P.readoutRelPath;
 
   const host = document.createElement("div");
   host.style.cssText = "position:fixed;left:-20000px;top:0;width:1280px;pointer-events:none;z-index:-1;";
@@ -295,8 +313,6 @@ function buildEvalScript(): string {
   let shotCount = 0;
   if (shotDir) {
     try {
-      const fs = require("fs");
-      const path = require("path");
       let remote = null;
       try { remote = require("@electron/remote"); } catch (e) {}
       if (!remote) { try { remote = require("electron").remote; } catch (e) {} }
@@ -370,9 +386,11 @@ if (!staticOnly) {
   } else if (!vaultName) {
     live = { state: "failed", reason: "file is not inside an Obsidian vault; pass --vault <name>" };
   } else {
+    let payloadPath: string | null = null;
     try {
+      payloadPath = writeProbePayload();
       const timeoutSec = screenshotsDir ? 120 : 45;
-      const rawOut = execFileSync("obsidian-safe", ["eval", `vault=${vaultName}`, `code=${buildEvalScript()}`], {
+      const rawOut = execFileSync("obsidian-safe", ["eval", `vault=${vaultName}`, `code=${buildEvalScript(payloadPath)}`], {
         encoding: "utf8",
         timeout: (timeoutSec + 15) * 1000,
         env: { ...process.env, OBSIDIAN_SAFE_TIMEOUT: String(timeoutSec) },
@@ -422,6 +440,14 @@ if (!staticOnly) {
       const status = e?.status;
       const detail = String(e?.stderr || e?.message || e).trim().split("\n")[0];
       live = { state: "failed", reason: status === 124 ? "obsidian-safe eval timed out" : `eval failed: ${detail}` };
+    } finally {
+      if (payloadPath) {
+        try {
+          unlinkSync(payloadPath);
+        } catch {
+          // ignore
+        }
+      }
     }
   }
   if (live.state === "failed") {

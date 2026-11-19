@@ -23,23 +23,26 @@ Plugin, Doctor, and references are built from one readout commit and deployed to
 ## 3. Opening Readouts
 
 - A note whose frontmatter has `readout: true` opens in the Readout view automatically.
-- **查看源码** (toolbar) switches the tab to Markdown; the tab stays in Markdown until you switch back.
+- **源码** (toolbar) switches the tab to Markdown; the tab stays in Markdown until you switch back.
 - In Markdown view, the book icon in the view header (**切换为 Readout 视图**) switches back.
 - Command palette: **Toggle Readout View / Markdown** toggles the active tab.
-- The view re-renders whenever the file changes on disk.
-- `[[wikilinks]]` inside pages are clickable; Cmd/Ctrl-click opens them in a new tab.
+- The view re-renders whenever the file changes on disk (debounced, preserving scroll position).
+- `[[wikilinks]]` inside pages support native Obsidian hover preview and are clickable (Cmd/Ctrl-click opens in a new tab).
+- `Cmd+F` / `Ctrl+F` opens the in-view text search bar across all pages.
 
 ## 4. Toolbar
 
 | Control | Behavior |
 | :--- | :--- |
-| 连读视图 | All pages stacked vertically, scaled to the pane width |
-| 单页翻阅 | One page at a time, scaled to fit. Next: → / PageDown / Space. Previous: ← / PageUp. Exit: Esc |
+| 目录 | Toggle the left conclusion outline sidebar (`P1..Pn` titles, highlights current page, click to jump; auto-opens on wide panes) |
+| 连读 / 单页 | Switch between continuous vertical reading and one-page view (`←/→`, `PageUp/PageDown`, `Space`, `Esc` to exit; syncs current page) |
+| 搜索 | Open in-view text search (`Cmd+F` / `Ctrl+F`) with hit highlighting and navigation |
+| Status badge | Quiet `✓` when clean; `⚠ N 提示` or `✕ N 错误` when issues exist. Click to open the diagnostics drawer |
 | 主题 dropdown | Preview another theme. View-only; the file's `theme:` is not changed |
-| Status badge | `✓ 0 Issues`, `⚠ N 排版提示`, or `✕ N 错误`. Click to open the diagnostics drawer |
-| 查看源码 | Switch the tab to Markdown |
-| 导出 HTML | Writes `<export folder>/<note name>.html` (folder from Settings, default `export` at the vault root), overwriting an existing file. Pages, CSS, and chart data are inlined. Plotly is loaded from `cdn.plot.ly` at the pinned version (needs network to view charts) unless **导出 HTML 内嵌 Plotly** is on, which inlines it (≈4.6 MB, works offline). The file has its own 连读视图 / 单页翻阅 / print controls |
-| 导出 PDF | Opens the Readout HTML (Plotly always inlined) in a print window and starts the system print dialog; choose "Save as PDF" |
+| 复制当前页 | Render the current page (or hover any page → `复制 PNG`) to a 1280×720 PNG and copy it to the clipboard |
+| 导出 HTML | Writes `<export folder>/<note name>.html` (folder from Settings, default `export` at the vault root), overwriting an existing file. Pages, CSS, local vault images, outline, and chart data are inlined. Plotly is loaded from `cdn.plot.ly` at the pinned version unless **导出 HTML 内嵌 Plotly** is on (≈4.6 MB, offline) |
+| 导出 PDF | Renders offline (Plotly and vault images inlined) in a hidden Electron window, waits for all charts to finish, and writes an exact 16:9 vector PDF to `<export folder>/<note name>.pdf` (falls back to the system print dialog if offscreen rendering is unavailable) |
+| 源码 | Switch the tab to Markdown |
 
 The status badge shows syntax diagnostics (section 7, "Syntax"), rendering errors, and page overflow. Style rules and chart collision checks run only in the Doctor.
 

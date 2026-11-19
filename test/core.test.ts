@@ -331,6 +331,18 @@ valFmt: "\${:.0f}"
     const scatter = compiled.charts[0];
     expect(scatter.spec.heightPx).toBeLessThan(400);
     expect(scatter.spec.data.some((tr) => String(tr.name || "").startsWith("OLS (R²=1.00)"))).toBe(true);
+    expect(scatter.spec.layout.annotations.some((a: any) => String(a.text || "").includes("OLS R² = 1.00"))).toBe(true);
+
+    // Outline metadata & single-page capture HTML
+    expect(compiled.outline.map((o) => `${o.label}:${o.isSection ? "sec" : "pg"}:${o.title}`)).toEqual([
+      "P1:sec:Valuation & Positioning",
+      "P2:pg:Peers trade closely along the growth-multiple regression line",
+      "P3:pg:Grouped bars and heatmap compile cleanly",
+    ]);
+    const capHtml = buildStandaloneHtml("demo", compiled, "", { inline: "/*P*/" }, { capturePageIndex: 1 });
+    expect(capHtml).toContain("window.__ready = true");
+    expect(capHtml).toContain("ro-plot-1-0-0");
+    expect(capHtml).not.toContain("ro-plot-2-0-0");
 
     // Table super-header and muted row render properly
     expect(compiled.pagesHtml[1]).toContain('colspan="2"');
