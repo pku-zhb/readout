@@ -1,6 +1,16 @@
 import { escapeHtml, renderInline } from "./markdown";
 import { BlockRegistry } from "./registries";
-import type { BlockSpec, Tone } from "./types";
+import type { BlockSpec, FieldSpec, Tone } from "./types";
+
+const TONE_TYPE = "neutral | em | pos | neg | warn";
+
+const EXHIBIT_FIELDS: FieldSpec[] = [
+  { key: "title", kind: "string", type: "string", desc: "Exhibit header above the block." },
+  { key: "unit", kind: "string", type: "string", desc: "Unit or scope note, right-aligned in the exhibit header." },
+];
+
+const KV_ROWS_TYPE = `[key, value, tone?][]`;
+const KV_ROWS_DESC = `Hairline ledger rows. \`tone\` (${TONE_TYPE}) colors the value.`;
 
 function normTone(raw?: string): Tone {
   if (!raw) return "neutral";
@@ -40,7 +50,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "cover",
     summary: "Flagship institutional report cover with kicker, title, subtitle, 3–4 KPI ledger strip, and metadata.",
-    requiredKeys: ["title"],
+    fields: [
+      { key: "kicker", kind: "string", type: "string", desc: "Small uppercase line at the top left." },
+      { key: "date", kind: "string", type: "string", desc: "Date shown at the top right (quote it if YAML would parse it)." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Cover headline." },
+      { key: "subtitle", kind: "string", type: "string", desc: "One-line subtitle under the headline." },
+      { key: "kpis", kind: "list", type: "[value, label, tone?][]", desc: `KPI strip; 2–4 items render in one row. \`tone\`: ${TONE_TYPE}.` },
+      { key: "meta", kind: "list", type: "[label, value][]", desc: "Metadata lines at the bottom (`label：value`)." },
+    ],
     example: `kicker: SECTOR DEEP DIVE · CROSS-CHECK\ndate: 2026-11-19\ntitle: Global Memory Supply & Pricing\nsubtitle: 2024A–2028E Cross-Model Reconciliation\nkpis:\n  - [-21.6%, 27E DRAM Deficit, neg]\nmeta:\n  - [Primary Sources, Company filings & Feishu master model]`,
     renderHtml(data) {
       const kpis: any[] = Array.isArray(data?.kpis) ? data.kpis : [];
@@ -80,7 +97,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "pillar",
     summary: "Single executive thesis column (`tag` + `title` + `kpi` BigValue + `rows` KV ledger).",
-    requiredKeys: ["title"],
+    fields: [
+      { key: "tag", kind: "string", type: "string", desc: "Small label above the title, e.g. `01 · DRAM 短缺`." },
+      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Accent color of the column top rule and KPI." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Column thesis title." },
+      { key: "kpi", kind: "string", type: "string", desc: "Big headline value." },
+      { key: "kpiSub", kind: "string", type: "string", desc: "Caption under `kpi`." },
+      { key: "rows", kind: "list", type: KV_ROWS_TYPE, desc: KV_ROWS_DESC },
+    ],
     example: `tag: 01 · DRAM 短缺\ntone: neg\ntitle: 服务器放量压倒消费减产\nkpi: -14.3 EB\nkpiSub: 2027E 无约束缺口\nrows:\n  - [27E 需求, 66.4 EB]\n  - [27E 供给, 52.1 EB]`,
     renderHtml(data) {
       const tone = normTone(data?.tone);
@@ -103,8 +127,11 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "kpis",
     summary: "Evidence.dev style BigValue KPI cards (1-column stack or N-column row).",
-    requiredKeys: ["items"],
-    example: `cols: 1\nitems:\n  - [value: "+1.14 / +2.13 EB", sub: "27E/28E 跨模型 HBM 缺口", tone: neg]`,
+    fields: [
+      { key: "cols", kind: "number", type: "1 | 2 | 3 | 4", desc: "Cards per row. Default `1` (vertical stack)." },
+      { key: "items", kind: "list", required: true, type: "[value, sub?, tone?][]", desc: `KPI cards. \`tone\`: ${TONE_TYPE}.` },
+    ],
+    example: `cols: 1\nitems:\n  - ["+1.14 / +2.13 EB", 27E/28E 跨模型 HBM 缺口, neg]\n  - [$14.5–15.8/GB, 26Q3 混合实现均价, em]`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];
       const cols = Number(data?.cols || 1);
@@ -125,7 +152,13 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "kv",
     summary: "Hairline-separated Key-Value analytical ledger with optional hero `kpi` header.",
-    requiredKeys: ["rows"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      { key: "kpi", kind: "string", type: "string", desc: "Optional hero value above the rows." },
+      { key: "kpiSub", kind: "string", type: "string", desc: "Caption under `kpi`." },
+      { key: "kpiTone", kind: "string", type: TONE_TYPE, desc: "Color of `kpi`." },
+      { key: "rows", kind: "list", required: true, type: KV_ROWS_TYPE, desc: KV_ROWS_DESC },
+    ],
     example: `title: 核心假设对账\nkpi: $14.5–15.8/GB\nkpiSub: 26Q3 实绩锚\nkpiTone: em\nrows:\n  - [26E Server DDR5, "$18.6/GB", em]\n  - [28E 空头情景, "$6.4/GB", neg]`,
     renderHtml(data) {
       const kpiTone = normTone(data?.kpiTone ?? data?.tone);
@@ -141,8 +174,17 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "flow",
     summary: "Horizontal value-driver / unit-economics formula chain (`A × B = C ➔ D`).",
-    requiredKeys: ["steps"],
-    example: `steps:\n  - [8%–11%, HBM Bit 份额]\n  - op: "×"\n  - [2.8–3.2×, 晶圆耗片折损]\n  - op: "="\n  - [22% → 29%, 吞噬总晶圆, em]\n  - op: "➔"\n  - [再挤出 3–5 EB, 常规 DRAM 缺口扩大, neg]`,
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "steps",
+        kind: "list",
+        required: true,
+        type: `([value, label?, tone?] | "op")[]`,
+        desc: "Nodes and operators in reading order. A plain string of at most 4 characters (`\"×\"`, `\"=\"`, `\"➔\"`, `\"+\"`) is an operator; a list is a node.",
+      },
+    ],
+    example: `steps:\n  - [8%–11%, HBM Bit 份额]\n  - "×"\n  - [2.8–3.2×, 晶圆耗片折损]\n  - "="\n  - [22% → 29%, 吞噬总晶圆, em]\n  - "➔"\n  - [再挤出 3–5 EB, 常规 DRAM 缺口扩大, neg]`,
     renderHtml(data) {
       const steps: any[] = Array.isArray(data?.steps) ? data.steps : [];
       const parts: string[] = [];
@@ -171,7 +213,16 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "barlist",
     summary: "Tremor/Evidence proportional ranking bars (auto-scales bar widths from numeric scores).",
-    requiredKeys: ["items"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: "[label, display, score, tone?][]",
+        desc: `\`display\` is the printed value; \`score\` (number) sets bar length relative to the largest |score|. \`tone\`: ${TONE_TYPE}.`,
+      },
+    ],
     example: `title: 26Q3 五大厂 NAND ASP 排行\nunit: 对比 25Q1 涨幅\nitems:\n  - [SK 海力士, "$0.342/GB (4.4×)", 0.342, pos]\n  - [三星 SEC, "$0.285/GB (4.6×)", 0.285]`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];
@@ -203,7 +254,22 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "catbar",
     summary: "100% segmented mix-shift comparison bars with shared legend.",
-    requiredKeys: ["bars"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "categories",
+        kind: "list",
+        type: "[name, color?][]",
+        desc: `Segment legend in stack order. \`color\` is a tone (${TONE_TYPE}) or \`#RRGGBB\`; omitted colors use the theme sequence.`,
+      },
+      {
+        key: "bars",
+        kind: "list",
+        required: true,
+        type: "{ label, values: number[] }[]",
+        desc: "One row per bar; `values` align with `categories` and are normalized to 100%. Segments under 14% hide their label.",
+      },
+    ],
     example: `categories:\n  - [3–5年长协, pos]\n  - [一年期, em]\n  - [季度议价, neutral]\n  - [现货 (<5%), neg]\nbars:\n  - label: 2024A 合约结构\n    values: [4, 13, 79, 4]\n  - label: 2027E 合约结构\n    values: [60, 10, 26, 4]`,
     renderHtml(data, ctx) {
       const palette = [
@@ -261,7 +327,17 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "matrix",
     summary: "2D sensitivity / clearing heatmap table (`ok:` / `warn:` / `bad:` / `bad!:` cell prefixes).",
-    requiredKeys: ["cols", "rows"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Header row; the first entry labels the row-axis column." },
+      {
+        key: "rows",
+        kind: "list",
+        required: true,
+        type: "[rowLabel, cell...][]",
+        desc: "Cells after the first may start with `ok:`, `warn:` or `bad:` to shade them; add `!` (`bad!:`) to outline the focus cell. Quote prefixed cells.",
+      },
+    ],
     example: `title: 2027E 出清敏感度矩阵\nunit: 上限 26.6 EB\ncols: [CPU \\ 配存, 冻结 380G, 共识 625G]\nrows:\n  - [保守 52M, "ok: 19.8 EB", "warn: 32.5 EB"]\n  - [基准 64M, "ok: 24.2 EB", "bad!: 39.8 EB"]`,
     renderHtml(data) {
       const cols: string[] = Array.isArray(data?.cols) ? data.cols : [];
@@ -298,7 +374,11 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "vs",
     summary: "Side-by-side Bull vs Bear or Old vs New regime contrast matrix.",
-    requiredKeys: ["cols", "rows"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Header row: dimension column + one column per side." },
+      { key: "rows", kind: "list", required: true, type: "[dimension, cell...][]", desc: "Comparison rows. Cells accept inline Markdown and pills." },
+    ],
     example: `title: 2028E 多空核心假设对决\ncols: [对比维度, 空头：均值回归, 多头：高位平台]\nrows:\n  - [定价锚, 非长协坍塌倒逼重谈, 50–70% 硬长协锁死底价]\n  - [28E DRAM ASP, "[neg:$6.4/GB]", "[pos:$19.5/GB]"]`,
     renderHtml(data) {
       const cols: string[] = data?.cols || ["维度", "左方", "右方"];
@@ -324,7 +404,16 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "signposts",
     summary: "Horizontal milestone catalyst & falsification tracker.",
-    requiredKeys: ["items"],
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: `{ time?, title, rows?: ${KV_ROWS_TYPE} }[]`,
+        desc: "Milestone cards, left to right; up to 4 per row.",
+      },
+    ],
     example: `items:\n  - time: 2026Q4 财报季\n    title: 核查韩日原厂预收款\n    rows:\n      - [多头验证, 合同负债续增, pos]\n      - [空头警示, 现货倒挂扩散, neg]`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];

@@ -74,9 +74,25 @@ export interface RenderContext {
   slotIndex: number;
 }
 
+/** Coarse YAML value kind used by the validator. `string` also accepts numbers (YAML auto-typing). */
+export type FieldKind = "string" | "number" | "boolean" | "list" | "map" | "any";
+
+/** One documented top-level key of a `block:` / `chart:` YAML body. This is the DSL contract. */
+export interface FieldSpec {
+  key: string;
+  kind: FieldKind;
+  /** Human-readable type signature shown in the reference, e.g. `[label, value, tone?][]`. */
+  type: string;
+  required?: boolean;
+  desc: string;
+}
+
 export interface BlockSpec {
   id: string;
   summary: string;
+  /** Full list of accepted top-level keys. Unknown keys are reported by the validator. */
+  fields?: FieldSpec[];
+  /** Legacy: derived from `fields` when present. */
   requiredKeys?: string[];
   example: string;
   validate?: (data: any) => string[];
@@ -95,6 +111,7 @@ export interface CompiledPlotlySpec {
 export interface ChartSpec {
   id: string;
   summary: string;
+  fields?: FieldSpec[];
   requiredKeys?: string[];
   example: string;
   validate?: (data: any) => string[];
@@ -126,6 +143,8 @@ export interface SlideAST {
   sourceLeft?: string;
   sourceRight?: string;
   notes?: string;
+  /** `@name:` lines that are not part of the DSL; reported by the validator and not rendered. */
+  unknownDirectives?: { name: string; line: number }[];
   slots: SlotItem[][];
 }
 

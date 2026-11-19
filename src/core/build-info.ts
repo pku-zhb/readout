@@ -1,0 +1,7 @@
+declare const __IBDECK_BUILD__: string | undefined;
+
+/** Git commit (plus `-dirty`) injected at build time; `dev` when running from source. */
+export const BUILD_ID: string = typeof __IBDECK_BUILD__ === "string" ? __IBDECK_BUILD__ : "dev";
+
+/** Plotly release bundled with the plugin as `plotly.min.js`. Keep in sync with package.json. */
+export const PLOTLY_VERSION = "2.35.2";

@@ -1,9 +1,17 @@
 import type { CompiledDeck } from "../core/compiler";
 import { escapeHtml } from "../core/markdown";
 
-const PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.35.2.min.js";
-
-export function buildStandaloneHtml(title: string, compiled: CompiledDeck, pluginCss: string): string {
+/**
+ * Build a fully self-contained HTML file: slides, CSS, chart specs, and the bundled Plotly
+ * source are all inlined, so the file renders offline.
+ */
+export function buildStandaloneHtml(
+  title: string,
+  compiled: CompiledDeck,
+  pluginCss: string,
+  plotlySource: string
+): string {
+  const inlinePlotly = plotlySource.replace(/<\/script/gi, "<\\/script");
   const shells = compiled.slidesHtml
     .map((sHtml, i) => `<div class="ibd-slide-shell${i === 0 ? " is-current" : ""}">${sHtml}</div>`)
     .join("\n");
@@ -23,7 +31,7 @@ export function buildStandaloneHtml(title: string, compiled: CompiledDeck, plugi
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escapeHtml(title)}</title>
-  <script src="${PLOTLY_CDN}"></script>
+  <script>${inlinePlotly}</script>
   <style>
     html, body { margin: 0; padding: 0; height: 100%; background: #EEF2F6; }
     ${pluginCss}

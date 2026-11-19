@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { compileDeck } from "../src/core/compiler";
 import { parseDeck, validateDeck } from "../src/core/parser";
-import { BlockRegistry, ChartRegistry, exportCatalogMarkdown, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { measureSlides } from "../src/core/limits";
+import { exportCatalogMarkdown } from "../src/core/reference";
+import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
+import { lintStyle } from "../src/core/style";
+import { buildStandaloneHtml } from "../src/obsidian/exporter";
 
 const SAMPLE_DECK = `---
 deck: true
@@ -163,4 +169,74 @@ Extra slot content
     const catalog = exportCatalogMarkdown();
     expect(catalog).toContain("block:custom-note");
   });
+
+  test("every registered example is valid against its own schema", () => {
+    const wrap = (prefix: string, id: string, body: string) =>
+      `---\ndeck: true\n---\n@layout: single\n\n## Example\n\n\`\`\`${prefix}:${id}\n${body}\n\`\`\`\n`;
+    for (const b of BlockRegistry.list().filter((x) => x.fields)) {
+      const errs = validateDeck(parseDeck(wrap("block", b.id, b.example))).filter((d) => d.severity === "ERROR");
+      expect({ id: b.id, errs }).toEqual({ id: b.id, errs: [] });
+    }
+    for (const c of ChartRegistry.list().filter((x) => x.fields)) {
+      const errs = validateDeck(parseDeck(wrap("chart", c.id, c.example))).filter((d) => d.severity === "ERROR");
+      expect({ id: c.id, errs }).toEqual({ id: c.id, errs: [] });
+    }
+  });
+
+  test("every built-in block and chart declares a field schema", () => {
+    parseDeck(SAMPLE_DECK);
+    const missing = [...BlockRegistry.list(), ...ChartRegistry.list()]
+      .filter((s) => s.id !== "custom-note" && !s.fields)
+      .map((s) => s.id);
+    expect(missing).toEqual([]);
+  });
+
+  test("flags unknown fields, wrong field kinds, and unknown directives", () => {
+    const bad = `---\ndeck: true\n---\n@layout: single\n@foo: bar\n\n## T\n\n\`\`\`block:kv\nrows: 3\ncolour: red\n\`\`\`\n`;
+    const codes = validateDeck(parseDeck(bad)).map((d) => d.code);
+    expect(codes).toContain("UNKNOWN_DIRECTIVE");
+    expect(codes).toContain("UNKNOWN_FIELD");
+    expect(codes).toContain("FIELD_TYPE");
+  });
+
+  test("style rules are opt-in warnings, separate from syntax validation", () => {
+    const deck = parseDeck(`---\ndeck: true\n---\n@layout: single\n\n- 这是一条非常非常非常非常非常非常非常非常非常非常长的要点，用来测试宽度限制是否生效\n`);
+    expect(validateDeck(deck).map((d) => d.code)).toEqual([]);
+    const codes = lintStyle(deck, { requireActionTitle: true, maxBulletWidth: 20, bannedPhrases: ["测试"] }).map((d) => d.code);
+    expect(codes).toContain("STYLE_MISSING_TITLE");
+    expect(codes).toContain("STYLE_BULLET_TOO_LONG");
+    expect(codes).toContain("STYLE_BANNED_PHRASE");
+  });
+
+  test("measureSlides is self-contained so Doctor can serialize it", () => {
+    const fn = new Function(`return (${measureSlides.toString()});`)();
+    expect(fn({ querySelectorAll: () => [] })).toEqual([]);
+  });
+
+  test("standalone export inlines Plotly and never references a CDN", () => {
+    const compiled = compileDeck(parseDeck(SAMPLE_DECK));
+    const html = buildStandaloneHtml("t", compiled, "", "/*PLOTLY-SRC*/ var x = '</script>';");
+    expect(html).toContain("/*PLOTLY-SRC*/");
+    expect(html).not.toContain("var x = '</script>'");
+    const files = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]
+      );
+    for (const f of [...files("src"), ...files("cli")]) {
+      expect({ f, cdn: readFileSync(f, "utf8").includes("cdn.plot.ly") }).toEqual({ f, cdn: false });
+    }
+  });
+
+  test("docs/plugin.md documents every diagnostic code", () => {
+    const doc = readFileSync("docs/plugin.md", "utf8");
+    const sources = ["src/core/parser.ts", "src/core/limits.ts", "src/core/style.ts", "src/obsidian/view.ts", "cli/doctor.ts"];
+    const codes = new Set<string>();
+    for (const f of sources) {
+      for (const m of readFileSync(f, "utf8").matchAll(/(?:code: |err\()"([A-Z][A-Z0-9_]+)"/g)) codes.add(m[1]);
+    }
+    const undocumented = [...codes].filter((c) => !doc.includes(`\`${c}\``));
+    expect(undocumented).toEqual([]);
+    expect(codes.size).toBeGreaterThan(20);
+  });
 });
+

@@ -153,6 +153,28 @@ export function registerBuiltinThemes(): void {
   ThemeRegistry.register(DARK_BOARDROOM_THEME);
 }
 
+/** Vault folder (relative to the vault root) scanned for custom theme JSON packs. */
+export const CUSTOM_THEMES_DIR = "05 Obsidian/slides/themes";
+
+/**
+ * Register a custom theme pack. Missing keys fall back to `gs-light`.
+ * Returns the theme id, or throws when the pack has no string `id`.
+ */
+export function registerCustomTheme(parsed: any): string {
+  if (!parsed || typeof parsed.id !== "string" || !parsed.id.trim()) {
+    throw new Error("Custom theme JSON must contain a string `id`.");
+  }
+  ThemeRegistry.register({
+    ...GS_LIGHT_THEME,
+    name: parsed.id,
+    description: "Custom vault theme",
+    ...parsed,
+    tokens: { ...GS_LIGHT_THEME.tokens, ...(parsed.tokens || {}) },
+    chartPalette: { ...GS_LIGHT_THEME.chartPalette, ...(parsed.chartPalette || {}) },
+  });
+  return parsed.id;
+}
+
 export function themeToCssVars(theme: ThemeSpec): Record<string, string> {
   const t = theme.tokens;
   return {

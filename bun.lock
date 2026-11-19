@@ -5,11 +5,14 @@
     "": {
       "name": "ib-deck",
       "dependencies": {
+        "plotly.js-dist-min": "2.35.2",
         "yaml": "^2.7.0",
       },
     },
   },
   "packages": {
+    "plotly.js-dist-min": ["plotly.js-dist-min@2.35.2", "https://registry.npmmirror.com/plotly.js-dist-min/-/plotly.js-dist-min-2.35.2.tgz", {}, "sha512-oWDTf2kYOmTtEw3epeeSBdfH/H3OSktF0suST9oI6fIgKfbyd4MT7TPh8+CVzdHYllYon24Q0HI1hZjOnLqk6g=="],
+
     "yaml": ["yaml@2.9.1", "https://registry.npmmirror.com/yaml/-/yaml-2.9.1.tgz", { "bin": { "yaml": "bin.mjs" } }, "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="],
   }
 }

@@ -1,5 +1,23 @@
 import { ChartRegistry } from "./registries";
-import type { ChartSpec, CompiledPlotlySpec, RenderContext } from "./types";
+import type { ChartSpec, CompiledPlotlySpec, FieldSpec, RenderContext } from "./types";
+
+const FMT_TYPE = `"prefix{:.Nf}suffix"`;
+const FMT_DESC = "Number format: `{:.Nf}` with optional literal prefix/suffix, e.g. `\"${:.0f}\"`, `\"{:.1f}%\"`.";
+const RANGE_TYPE = "[min, max]";
+
+const CHART_COMMON: FieldSpec[] = [
+  { key: "title", kind: "string", type: "string", desc: "Exhibit header above the chart." },
+  { key: "unit", kind: "string", type: "string", desc: "Unit note, right-aligned in the exhibit header." },
+  {
+    key: "height",
+    kind: "number",
+    type: "px",
+    desc: "Plot height override. Default fills the slot (minus header and `@takeaway` strip); minimum 180.",
+  },
+];
+
+const SERIES_BAR_TYPE = "{ name, y: number[], color?, text?: string[] }[]";
+const LINE_DASH = "solid | dot | dash | dashdot";
 
 function cjkWidth(s: string): number {
   let w = 0;
@@ -154,7 +172,19 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "waterfall",
     summary: "Think-Cell attribution waterfall bridge (`start` / `delta` / `total`) with optional ceiling/floor line.",
-    requiredKeys: ["items"],
+    fields: [
+      ...CHART_COMMON,
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: "[label, start | delta | total, value?, text?][]",
+        desc: "`start` sets the running level, `delta` adds to it, `total` prints the running level (value omitted). `text` overrides the bar label.",
+      },
+      { key: "ceiling", kind: "map", type: "{ y, label?, color? }", desc: "Dashed horizontal reference line (cap or floor)." },
+      { key: "suffix", kind: "string", type: "string", desc: "Suffix appended to auto bar labels, e.g. `\" EB\"`." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range. Default `[0, 1.22 × peak]`." },
+    ],
     example: `title: 2025A → 2027E 需求增量拆解桥\nunit: 单位：EB\nceiling: { y: 52.1, label: "27E 物理有效供给上限 52.1 EB" }\nitems:\n  - [2025A 基数, start, 39.3]\n  - [非 DC 萎缩, delta, -2.4]\n  - [服务器扩容, delta, 29.5]\n  - [2027E 总需求, total]`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
@@ -263,7 +293,28 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "stacked-combo",
     summary: "Think-Cell stacked column with auto stack totals, suppressed tiny slivers, and pill-backed line overlay.",
-    requiredKeys: ["x", "bars"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Category axis labels." },
+      {
+        key: "bars",
+        kind: "list",
+        required: true,
+        type: SERIES_BAR_TYPE,
+        desc: "Stacked series, bottom to top. Segments under 7.5% of the axis span hide their label.",
+      },
+      {
+        key: "line",
+        kind: "map",
+        type: `{ name, y: number[], color?, dash?: ${LINE_DASH}, labels?: string[] }`,
+        desc: "Overlay line on the same axis; `labels` adds pill callouts per point (empty string skips).",
+      },
+      { key: "showTotals", kind: "boolean", type: "boolean", desc: "Stack total labels above columns. Default `true`." },
+      { key: "barFmt", kind: "string", type: FMT_TYPE, desc: `Segment label format. ${FMT_DESC}` },
+      { key: "totalFmt", kind: "string", type: FMT_TYPE, desc: "Stack total label format." },
+      { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix, e.g. `$`." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range. Default `[0, 1.18 × max]`." },
+    ],
     example: `title: 全球需求拆分 vs 物理供给\nunit: 单位：EB\nx: [2025A, 2026E, 2027E]\nbars:\n  - name: 非数据中心\n    y: [23.0, 21.3, 20.6]\n  - name: 服务器\n    y: [16.3, 25.9, 45.8]\nline:\n  name: 有效供给\n  y: [39.0, 43.3, 52.1]`,
     compile(data, ctx) {
       const pal = ctx.theme.chartPalette;
@@ -357,7 +408,20 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "dual-axis",
     summary: "Grouped column (left axis) + non-overlapping upper-band secondary line (right axis).",
-    requiredKeys: ["x", "bars"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Category axis labels." },
+      { key: "bars", kind: "list", required: true, type: SERIES_BAR_TYPE, desc: "Grouped series on the left axis, labels outside bars." },
+      {
+        key: "line",
+        kind: "map",
+        type: `{ name, y: number[], color?, dash?: ${LINE_DASH}, suffix?, text?: string[] }`,
+        desc: "Right-axis line kept in the upper band. `suffix` defaults to `%`.",
+      },
+      { key: "barFmt", kind: "string", type: FMT_TYPE, desc: `Bar label format. ${FMT_DESC}` },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Left axis range." },
+      { key: "y2Range", kind: "list", type: RANGE_TYPE, desc: "Right axis range." },
+    ],
     example: `title: HBM 供需对比与晶圆消耗占比\nunit: 左轴：EB｜右轴：%\nx: [2025A, 2026E, 2027E]\nbars:\n  - { name: 需求, y: [2.08, 3.61, 5.99] }\n  - { name: 供给, y: [2.30, 3.54, 4.85] }\nline:\n  name: 晶圆占比\n  y: [19, 22, 27]\n  suffix: "%"`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
@@ -422,7 +486,22 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "football-field",
     summary: "IB Valuation / Price-Band floating horizontal range bars with actual/spot markers and reference line.",
-    requiredKeys: ["rows"],
+    fields: [
+      ...CHART_COMMON,
+      {
+        key: "rows",
+        kind: "list",
+        required: true,
+        type: "{ label, low, high, actual?, spot? }[]",
+        desc: "One range per row, top to bottom. `actual` draws a circle marker, `spot` a diamond.",
+      },
+      { key: "ref", kind: "map", type: "{ x, label? }", desc: "Vertical reference line, e.g. current price." },
+      { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Range end label format. Default \`"\${:.1f}"\`. ${FMT_DESC}` },
+      { key: "xRange", kind: "list", type: RANGE_TYPE, desc: "X-axis range." },
+      { key: "rangeName", kind: "string", type: "string", desc: "Legend name of the range bars." },
+      { key: "actualName", kind: "string", type: "string", desc: "Legend name of `actual` markers." },
+      { key: "spotName", kind: "string", type: "string", desc: "Legend name of `spot` markers." },
+    ],
     example: `title: 估值区间足球场对照\nunit: USD / Share\nref: { x: 150, label: "现价 $150" }\nvalFmt: "\${:.0f}"\nrows:\n  - { label: "DCF (WACC 8.5–9.5%)", low: 165, high: 215, actual: 190 }\n  - { label: "27E EV/EBITDA Comps", low: 140, high: 185, actual: 162 }`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
@@ -558,7 +637,22 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "scenario-fan",
     summary: "Historical solid actuals branching into Bull / Base / Bear shaded forecast corridor.",
-    requiredKeys: ["x", "hist", "bull", "base", "bear"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Period labels." },
+      { key: "hist", kind: "list", required: true, type: "(number | null)[]", desc: "Actuals; `null` after the last actual." },
+      { key: "bull", kind: "list", required: true, type: "(number | null)[]", desc: "Bull path; start at the last actual point." },
+      { key: "base", kind: "list", required: true, type: "(number | null)[]", desc: "Base path; start at the last actual point." },
+      { key: "bear", kind: "list", required: true, type: "(number | null)[]", desc: "Bear path; the bull–bear corridor is shaded." },
+      { key: "extra", kind: "map", type: `{ name, y: (number | null)[], color?, dash?: ${LINE_DASH} }`, desc: "Optional comparison series." },
+      { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Point and endpoint label format. Default \`"\${:.1f}"\`. ${FMT_DESC}` },
+      { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix. Default `$`; set `\"\"` for none." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range." },
+      { key: "histName", kind: "string", type: "string", desc: "Legend name. Default `历史实绩`." },
+      { key: "bullName", kind: "string", type: "string", desc: "Legend name. Default `多头情景`." },
+      { key: "baseName", kind: "string", type: "string", desc: "Legend name. Default `基准路径`." },
+      { key: "bearName", kind: "string", type: "string", desc: "Legend name. Default `空头情景`." },
+    ],
     example: `title: 混合均价多空扇形走廊\nunit: USD / GB\nx: [2024A, 2025A, 2026E, 2027E, 2028E]\nhist: [2.8, 4.0, 15.1, null, null]\nbull: [null, null, 15.1, 20.0, 19.5]\nbase: [null, null, 15.1, 16.5, 11.5]\nbear: [null, null, 15.1, 13.5, 6.4]`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
@@ -667,7 +761,11 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "hbar",
     summary: "Ordered horizontal bar chart for peer rankings, cost curves, or segment comparisons.",
-    requiredKeys: ["items"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "items", kind: "list", required: true, type: "[label, value, tone?][]", desc: "Bars top to bottom. `tone`: `em | pos | neg`; others render pale." },
+      { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Bar label format. ${FMT_DESC}` },
+    ],
     example: `title: 云厂商 AI Capex 对比\nunit: USD Billions\nitems:\n  - [Amazon, 105, em]\n  - [Microsoft, 88]\n  - [Google, 75]`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
@@ -712,7 +810,20 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "line",
     summary: "Clean multi-series trend line chart with endpoint or point callouts.",
-    requiredKeys: ["x", "series"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "x", kind: "list", required: true, type: "string[]", desc: "Period labels." },
+      {
+        key: "series",
+        kind: "list",
+        required: true,
+        type: `{ name, y: number[], color?, dash?: ${LINE_DASH}, showLabels?: boolean }[]`,
+        desc: "Lines; `showLabels` prints every point value.",
+      },
+      { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Point label format. ${FMT_DESC}` },
+      { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix." },
+      { key: "ticksuffix", kind: "string", type: "string", desc: "Y-axis tick suffix, e.g. `%`." },
+    ],
     example: `title: 毛利率趋势对比\nunit: "%"\nx: [24Q1, 24Q2, 24Q3, 24Q4]\nseries:\n  - { name: 公司 A, y: [42, 46, 51, 55] }\n  - { name: 公司 B, y: [35, 36, 38, 39] }`,
     compile(data, ctx) {
       const pal = ctx.theme.chartPalette;
@@ -742,7 +853,16 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "plotly",
     summary: "Universal raw Plotly escape hatch (`data` + `layout` YAML/JSON) automatically styled with active theme.",
-    requiredKeys: ["data"],
+    fields: [
+      ...CHART_COMMON,
+      { key: "data", kind: "list", required: true, type: "Plotly trace[]", desc: "Raw Plotly traces (Plotly 2.35 schema)." },
+      {
+        key: "layout",
+        kind: "map",
+        type: "Plotly layout",
+        desc: "Merged with theme defaults: your `xaxis` / `yaxis` / `legend` / `margin` / `showlegend` keys override them; `font`, `colorway`, `paper_bgcolor`, `plot_bgcolor`, `hoverlabel` always come from the theme.",
+      },
+    ],
     example: `title: 自定义散点象限图\nunit: EV/Sales vs YoY Growth\ndata:\n  - { type: scatter, mode: markers+text, x: [15, 32], y: [8, 18], text: [Peer A, Peer B] }`,
     compile(data, ctx) {
       return buildBasePlotly(

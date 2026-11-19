@@ -4,41 +4,11 @@ import { parseDeck } from "../core/parser";
 import { ThemeRegistry } from "../core/registries";
 import type { Diagnostic } from "../core/types";
 import type IBDeckPlugin from "../main";
+import { measureSlides, overflowDiagnostics } from "../core/limits";
 import { buildStandaloneHtml } from "./exporter";
+import { ensurePlotly, readPlotlySource } from "./plotly";
 
 export const VIEW_TYPE_IB_DECK = "ib-deck";
-const PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.35.2.min.js";
-
-let plotlyPromise: Promise<any> | null = null;
-
-export async function ensurePlotly(app: any): Promise<any> {
-  const win = window as any;
-  if (win.__ibDeckPlotly) return win.__ibDeckPlotly;
-  if (win.Plotly && win.Plotly.newPlot) {
-    win.__ibDeckPlotly = win.Plotly;
-    return win.Plotly;
-  }
-  if (!plotlyPromise) {
-    plotlyPromise = new Promise((resolve) => {
-      const script = document.createElement("script");
-      script.src = PLOTLY_CDN;
-      script.async = true;
-      script.onload = () => {
-        if (win.Plotly) {
-          win.__ibDeckPlotly = win.Plotly;
-          resolve(win.Plotly);
-        } else {
-          resolve(app?.plugins?.plugins?.["obsidian-plotly"]?.Plotly || null);
-        }
-      };
-      script.onerror = () => {
-        resolve(app?.plugins?.plugins?.["obsidian-plotly"]?.Plotly || null);
-      };
-      document.head.appendChild(script);
-    });
-  }
-  return plotlyPromise;
-}
 
 export class IBDeckView extends TextFileView {
   plugin: IBDeckPlugin;
@@ -229,9 +199,20 @@ export class IBDeckView extends TextFileView {
 
     this.updateScale();
 
-    // Render all Plotly charts directly in-process (no iframes!)
+    // Render all Plotly charts in-process with the bundled Plotly (no network, no iframes)
     if (compiled.charts.length > 0) {
-      const Plotly = await ensurePlotly(this.app);
+      let Plotly: any = null;
+      try {
+        Plotly = await ensurePlotly(this.plugin);
+      } catch (err: any) {
+        compiled.diagnostics.push({
+          severity: "ERROR",
+          code: "PLOTLY_UNAVAILABLE",
+          location: "Plugin",
+          message: String(err?.message || err),
+          fix: "Reinstall the ib-deck release so plotly.min.js sits next to main.js.",
+        });
+      }
       if (Plotly) {
         for (const ch of compiled.charts) {
           const plotEl = this.stageEl.querySelector(`#${ch.domId}`) as HTMLElement | null;
@@ -252,26 +233,9 @@ export class IBDeckView extends TextFileView {
       }
     }
 
-    // Real-time live DOM overflow probe on canonical 1280x720 slides!
-    this.probeDomOverflow(compiled.diagnostics);
+    // Same overflow rule as the CLI Doctor (shared measureSlides + overflowDiagnostics)
+    compiled.diagnostics.push(...overflowDiagnostics(measureSlides(this.stageEl)));
     this.updateDiagnosticsUI(compiled.diagnostics);
-  }
-
-  private probeDomOverflow(diags: Diagnostic[]): void {
-    const slides = Array.from(this.stageEl.querySelectorAll("section.ibd-slide")) as HTMLElement[];
-    for (const sec of slides) {
-      if (sec.classList.contains("is-chromeless")) continue;
-      const label = sec.getAttribute("data-slide") || "Slide";
-      if (sec.scrollHeight > 724) {
-        diags.push({
-          severity: "WARN",
-          code: "SLIDE_OVERFLOW_Y",
-          location: label,
-          message: `Slide content height is ${sec.scrollHeight}px (+${sec.scrollHeight - 720}px over 720px canvas).`,
-          fix: "Shorten rows/text or pass a smaller `height:` on the chart block.",
-        });
-      }
-    }
   }
 
   private updateDiagnosticsUI(diags: Diagnostic[]): void {
@@ -310,7 +274,7 @@ export class IBDeckView extends TextFileView {
     const ast = parseDeck(this.rawText);
     const compiled = compileDeck(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
-    const html = buildStandaloneHtml(this.file.basename, compiled, css);
+    const html = buildStandaloneHtml(this.file.basename, compiled, css, await readPlotlySource(this.plugin));
 
     const exportFolder = "export";
     if (!(await this.app.vault.adapter.exists(exportFolder))) {
@@ -326,7 +290,7 @@ export class IBDeckView extends TextFileView {
     const ast = parseDeck(this.rawText);
     const compiled = compileDeck(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
-    const html = buildStandaloneHtml(this.file.basename, compiled, css);
+    const html = buildStandaloneHtml(this.file.basename, compiled, css, await readPlotlySource(this.plugin));
 
     const win = window.open("", "_blank", "width=1280,height=760");
     if (!win) {

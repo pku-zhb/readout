@@ -1,24 +1,23 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { compileDeck } from "./core/compiler";
 import { ensureBuiltinsRegistered, parseDeck, validateDeck } from "./core/parser";
-import {
-  BlockRegistry,
-  ChartRegistry,
-  exportCatalogMarkdown,
-  LayoutRegistry,
-  ThemeRegistry,
-} from "./core/registries";
-import { GS_LIGHT_THEME } from "./core/themes";
+import { BUILD_ID, PLOTLY_VERSION } from "./core/build-info";
+import { measureSlides } from "./core/limits";
+import { renderComponentReference } from "./core/reference";
+import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
+import { CUSTOM_THEMES_DIR, registerCustomTheme } from "./core/themes";
+import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
 import { IBDeckView, VIEW_TYPE_IB_DECK } from "./obsidian/view";
-
-const CUSTOM_THEMES_DIR = "05 Obsidian/slides/themes";
 
 export default class IBDeckPlugin extends Plugin {
   /** Tracks leaves where the user explicitly clicked "Edit Markdown" so we don't force-reopen IBDeckView */
   private markdownOverrideLeaves = new WeakMap<WorkspaceLeaf, string>();
   private decoratedMarkdownViews = new WeakSet<MarkdownView>();
 
+  /** Public API, also used by the CLI Doctor's live probe via `app.plugins.plugins["ib-deck"].api`. */
   public api = {
+    buildId: BUILD_ID,
+    plotlyVersion: PLOTLY_VERSION,
     ThemeRegistry,
     LayoutRegistry,
     BlockRegistry,
@@ -26,7 +25,11 @@ export default class IBDeckPlugin extends Plugin {
     parseDeck,
     compileDeck,
     validateDeck,
-    exportCatalogMarkdown,
+    measureSlides,
+    renderComponentReference,
+    exportCatalogMarkdown: renderComponentReference,
+    ensurePlotly: () => ensurePlotly(this),
+    plotlyPath: () => plotlyPath(this),
   };
 
   async onload(): Promise<void> {
@@ -132,24 +135,15 @@ export default class IBDeckPlugin extends Plugin {
   }
 
   async loadCustomVaultThemes(): Promise<void> {
-    try {
-      if (!(await this.app.vault.adapter.exists(CUSTOM_THEMES_DIR))) return;
-      const listed = await this.app.vault.adapter.list(CUSTOM_THEMES_DIR);
-      for (const f of listed.files) {
-        if (!f.endsWith(".json")) continue;
-        const raw = await this.app.vault.adapter.read(f);
-        const parsed = JSON.parse(raw);
-        if (parsed?.id) {
-          ThemeRegistry.register({
-            ...GS_LIGHT_THEME,
-            ...parsed,
-            tokens: { ...GS_LIGHT_THEME.tokens, ...(parsed.tokens || {}) },
-            chartPalette: { ...GS_LIGHT_THEME.chartPalette, ...(parsed.chartPalette || {}) },
-          });
-        }
+    if (!(await this.app.vault.adapter.exists(CUSTOM_THEMES_DIR))) return;
+    const listed = await this.app.vault.adapter.list(CUSTOM_THEMES_DIR);
+    for (const f of listed.files) {
+      if (!f.endsWith(".json")) continue;
+      try {
+        registerCustomTheme(JSON.parse(await this.app.vault.adapter.read(f)));
+      } catch (e) {
+        console.warn(`[ib-deck] Skipped custom theme ${f}:`, e);
       }
-    } catch (e) {
-      console.warn("[ib-deck] Failed loading custom themes:", e);
     }
   }
 }

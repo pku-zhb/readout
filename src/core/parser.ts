@@ -4,7 +4,7 @@ import { registerBuiltinCharts } from "./charts";
 import { inferDefaultLayout, registerBuiltinLayouts } from "./layouts";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
 import { registerBuiltinThemes } from "./themes";
-import type { DeckAST, Diagnostic, SlideAST, SlotItem, Tone } from "./types";
+import type { BlockSpec, ChartSpec, DeckAST, Diagnostic, FieldKind, SlideAST, SlotItem, Tone } from "./types";
 
 let bootstrapped = false;
 export function ensureBuiltinsRegistered(): void {
@@ -16,10 +16,7 @@ export function ensureBuiltinsRegistered(): void {
   registerBuiltinCharts();
 }
 
-const BANNED_METAPHORS = [
-  "裂痕", "冰山", "阵痛", "三级跳", "真相", "之谜",
-  "潜台词", "跨期落笔", "孤岛", "手术", "调节阀",
-];
+const KNOWN_DIRECTIVES = ["layout", "tracker", "subtitle", "takeaway", "source"];
 
 function parseTone(raw?: string): Tone {
   if (!raw) return "neutral";
@@ -181,6 +178,7 @@ function parseSlide(slideText: string, index: number, startLine: number): SlideA
   let takeaway: SlideAST["takeaway"];
   let sourceLeft: string | undefined;
   let sourceRight: string | undefined;
+  const unknownDirectives: { name: string; line: number }[] = [];
 
   const contentLines: { text: string; line: number }[] = [];
   let inFence: string | null = null;
@@ -251,6 +249,8 @@ function parseSlide(slideText: string, index: number, startLine: number): SlideA
         };
         continue;
       }
+      unknownDirectives.push({ name: rawKey, line: lineNo });
+      continue;
     }
 
     // Capture top-level `## Action Title` as the slide's canonical header (before any `+++`)
@@ -299,6 +299,7 @@ function parseSlide(slideText: string, index: number, startLine: number): SlideA
     sourceLeft,
     sourceRight,
     notes,
+    unknownDirectives: unknownDirectives.length ? unknownDirectives : undefined,
     slots,
   };
 }
@@ -381,16 +382,95 @@ function parseSlotItems(lines: { text: string; line: number }[]): SlotItem[] {
   return items;
 }
 
+function yamlKind(v: any): string {
+  if (v === null || v === undefined) return "null";
+  if (Array.isArray(v)) return "list";
+  if (typeof v === "object") return "map";
+  return typeof v; // string | number | boolean
+}
+
+function kindMatches(kind: FieldKind, v: any): boolean {
+  const k = yamlKind(v);
+  if (kind === "any") return true;
+  if (kind === "string") return k === "string" || k === "number" || k === "boolean";
+  return k === kind;
+}
+
+function requiredOf(spec: BlockSpec | ChartSpec): string[] {
+  if (spec.fields) return spec.fields.filter((f) => f.required).map((f) => f.key);
+  return spec.requiredKeys || [];
+}
+
+/** Validate one `block:` / `chart:` body against its registered field schema. */
+function validateFields(
+  spec: BlockSpec | ChartSpec,
+  ref: string,
+  parsed: any,
+  location: string,
+  diags: Diagnostic[]
+): void {
+  if (yamlKind(parsed) !== "map") {
+    diags.push({
+      severity: "ERROR",
+      code: "BODY_NOT_MAP",
+      location,
+      message: `\`${ref}\` body must be a YAML mapping (key: value lines).`,
+      fix: "Write the body as `key: value` lines; see the DSL reference for this component.",
+    });
+    return;
+  }
+  const missingCode = ref.startsWith("block:") ? "MISSING_BLOCK_KEY" : "MISSING_CHART_KEY";
+  for (const req of requiredOf(spec)) {
+    if (parsed[req] === undefined || parsed[req] === null) {
+      diags.push({
+        severity: "ERROR",
+        code: missingCode,
+        location,
+        message: `\`${ref}\` requires key \`${req}\`.`,
+        fix: `Add \`${req}:\` to this ${ref.split(":")[0]}.`,
+      });
+    }
+  }
+  if (!spec.fields) return;
+  const byKey = new Map(spec.fields.map((f) => [f.key, f]));
+  for (const [key, value] of Object.entries(parsed)) {
+    const field = byKey.get(key);
+    if (!field) {
+      diags.push({
+        severity: "ERROR",
+        code: "UNKNOWN_FIELD",
+        location,
+        message: `\`${ref}\` has no key \`${key}\`.`,
+        fix: `Use only documented keys: ${spec.fields.map((f) => f.key).join(", ")}.`,
+      });
+      continue;
+    }
+    if (value !== null && value !== undefined && !kindMatches(field.kind, value)) {
+      diags.push({
+        severity: "ERROR",
+        code: "FIELD_TYPE",
+        location,
+        message: `\`${ref}\` key \`${key}\` must be ${field.kind} (${field.type}), got ${yamlKind(value)}.`,
+        fix: `Rewrite \`${key}\` as ${field.type}.`,
+      });
+    }
+  }
+}
+
+/**
+ * Strict DSL validation: everything here is a contract violation of the documented syntax.
+ * Writing-style preferences (titles, wording, density) live in `style.ts` and are opt-in.
+ */
 export function validateDeck(deck: DeckAST): Diagnostic[] {
   ensureBuiltinsRegistered();
   const diags: Diagnostic[] = [];
 
   if (!deck.isDeck) {
     diags.push({
-      severity: "WARN",
+      severity: "ERROR",
       code: "MISSING_DECK_FLAG",
       location: "Frontmatter",
-      message: "Frontmatter does not set `deck: true`; Obsidian will open this file as a regular note instead of IB Deck view.",
+      message: "Frontmatter does not set `deck: true`; Obsidian will open this file as a regular note.",
       fix: "Add `deck: true` to YAML frontmatter.",
     });
   }
@@ -406,6 +486,16 @@ export function validateDeck(deck: DeckAST): Diagnostic[] {
   }
 
   for (const sl of deck.slides) {
+    for (const d of sl.unknownDirectives || []) {
+      diags.push({
+        severity: "ERROR",
+        code: "UNKNOWN_DIRECTIVE",
+        location: `${sl.label} (L${d.line})`,
+        message: `Unknown directive \`@${d.name}:\`; the line is not rendered.`,
+        fix: `Use one of: ${KNOWN_DIRECTIVES.map((k) => `@${k}`).join(", ")}.`,
+      });
+    }
+
     const layout = LayoutRegistry.get(sl.layoutId);
     if (!layout) {
       diags.push({
@@ -420,82 +510,28 @@ export function validateDeck(deck: DeckAST): Diagnostic[] {
         severity: "ERROR",
         code: "SLOT_COUNT_OVERFLOW",
         location: `${sl.label} (L${sl.startLine})`,
-        message: `Layout \`${layout.id}\` accepts ${layout.slots} slot(s), but slide defines ${sl.slots.length} \`+++\` slots.`,
+        message: `Layout \`${layout.id}\` accepts ${layout.slots} slot(s), but slide defines ${sl.slots.length} \`+++\` slots; extra slots are dropped.`,
         fix: `Remove extra \`+++\` divider or switch \`@layout\` to a ${sl.slots.length}-slot layout.`,
       });
-    }
-
-    if (layout && !layout.chromeless && !sl.title) {
-      diags.push({
-        severity: "WARN",
-        code: "MISSING_ACTION_TITLE",
-        location: `${sl.label} (L${sl.startLine})`,
-        message: "Content slide has no `## Action Title` conclusion heading.",
-        fix: "Add `## <Direct conclusion statement>` at the top of the slide.",
-      });
-    }
-
-    // Check banned metaphors in title / takeaway
-    for (const txt of [sl.title, sl.takeaway?.text]) {
-      if (!txt) continue;
-      for (const word of BANNED_METAPHORS) {
-        if (txt.includes(word)) {
-          diags.push({
-            severity: "WARN",
-            code: "BANNED_METAPHOR",
-            location: sl.label,
-            message: `Found dramatic media phrasing 「${word}」.`,
-            fix: "Rewrite in plain institutional research language.",
-          });
-        }
-      }
     }
 
     sl.slots.forEach((slotItems, sIdx) => {
       const locBase = `${sl.label} S${sIdx + 1}`;
       for (const it of slotItems) {
-        if (it.kind === "markdown") {
-          for (const word of BANNED_METAPHORS) {
-            if (it.raw.includes(word)) {
-              diags.push({
-                severity: "WARN",
-                code: "BANNED_METAPHOR",
-                location: `${locBase} (L${it.line})`,
-                message: `Found dramatic media phrasing 「${word}」.`,
-                fix: "Rewrite in plain institutional research language.",
-              });
-            }
-          }
-          // Check long prose bullets
-          for (const ln of it.raw.split("\n")) {
-            const bm = /^[-*]\s+(.+)$/.exec(ln.trim());
-            if (bm) {
-              const plain = bm[1].replace(/\*\*|\*|\[[^\]]+\]/g, "");
-              let w = 0;
-              for (const ch of plain) w += ch.charCodeAt(0) > 127 ? 1 : 0.55;
-              if (w > 54) {
-                diags.push({
-                  severity: "WARN",
-                  code: "PROSE_BULLET_TOO_LONG",
-                  location: `${locBase} (L${it.line})`,
-                  message: `Bullet is ${Math.round(w)} CJK-equiv chars; avoid essay prose inside slides.`,
-                  fix: "Condense to `**Anchor**：<=32 char phrase` or use `block:kv` / `block:flow` / `block:barlist`.",
-                });
-                break;
-              }
-            }
-          }
-        } else if (it.kind === "block") {
-          if (it.parseError) {
-            diags.push({
-              severity: "ERROR",
-              code: "YAML_PARSE_ERROR",
-              location: `${locBase} block:${it.blockType} (L${it.line})`,
-              message: `YAML parse error: ${it.parseError}`,
-              fix: "Quote values containing `: ` or leading `@` / `%` / `$` if needed.",
-            });
-            continue;
-          }
+        if (it.kind === "markdown") continue;
+        const ref = it.kind === "block" ? `block:${it.blockType}` : `chart:${it.chartType}`;
+        const location = `${locBase} ${ref} (L${it.line})`;
+        if (it.parseError) {
+          diags.push({
+            severity: "ERROR",
+            code: "YAML_PARSE_ERROR",
+            location,
+            message: `YAML parse error: ${it.parseError}`,
+            fix: "Fix indentation, or quote values containing `: `, `#`, or a leading `@` / `%` / `$` / `[`.",
+          });
+          continue;
+        }
+        if (it.kind === "block") {
           const spec = BlockRegistry.get(it.blockType);
           if (!spec) {
             diags.push({
@@ -507,28 +543,8 @@ export function validateDeck(deck: DeckAST): Diagnostic[] {
             });
             continue;
           }
-          for (const req of spec.requiredKeys || []) {
-            if (it.parsed?.[req] === undefined) {
-              diags.push({
-                severity: "ERROR",
-                code: "MISSING_BLOCK_KEY",
-                location: `${locBase} block:${it.blockType} (L${it.line})`,
-                message: `\`block:${it.blockType}\` requires key \`${req}\`.`,
-                fix: `Add \`${req}:\` to this block.`,
-              });
-            }
-          }
-        } else if (it.kind === "chart") {
-          if (it.parseError) {
-            diags.push({
-              severity: "ERROR",
-              code: "YAML_PARSE_ERROR",
-              location: `${locBase} chart:${it.chartType} (L${it.line})`,
-              message: `YAML parse error: ${it.parseError}`,
-              fix: "Fix YAML indentation or quote special strings.",
-            });
-            continue;
-          }
+          validateFields(spec, ref, it.parsed, location, diags);
+        } else {
           const spec = ChartRegistry.get(it.chartType);
           if (!spec) {
             diags.push({
@@ -540,17 +556,7 @@ export function validateDeck(deck: DeckAST): Diagnostic[] {
             });
             continue;
           }
-          for (const req of spec.requiredKeys || []) {
-            if (it.parsed?.[req] === undefined) {
-              diags.push({
-                severity: "ERROR",
-                code: "MISSING_CHART_KEY",
-                location: `${locBase} chart:${it.chartType} (L${it.line})`,
-                message: `\`chart:${it.chartType}\` requires key \`${req}\`.`,
-                fix: `Add \`${req}:\` to this chart block.`,
-              });
-            }
-          }
+          validateFields(spec, ref, it.parsed, location, diags);
         }
       }
     });
