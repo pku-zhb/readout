@@ -85,18 +85,16 @@ if (!staticOnly) {
 
       const host = document.createElement("div");
       host.style.cssText = "position:fixed;left:-20000px;top:0;width:1280px;pointer-events:none;z-index:-1;";
-      document.body.appendChild(host);
-      const shadow = host.attachShadow({ mode: "open" });
-
       const st = document.createElement("style");
-      st.textContent = css + "\\n.ibd-slide { height: auto !important; min-height: 720px !important; transform: none !important; }";
-      shadow.appendChild(st);
+      st.textContent = css + "\\n.ibd-doctor-probe .ibd-slide { height: auto !important; min-height: 720px !important; transform: none !important; }";
+      host.appendChild(st);
 
       const root = document.createElement("div");
-      root.className = "ibd-view-root";
+      root.className = "ibd-view-root ibd-doctor-probe";
       root.setAttribute("style", cssVars + "; --ibd-scale: 1;");
       root.innerHTML = slidesHtml.map(h => '<div class="ibd-slide-shell" style="width:1280px;height:auto;">' + h + '</div>').join("\\n");
-      shadow.appendChild(root);
+      host.appendChild(root);
+      document.body.appendChild(host);
 
       const chartResults = [];
       for (const ch of charts) {
