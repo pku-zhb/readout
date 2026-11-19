@@ -34,12 +34,12 @@ Plugin, Doctor, and references are built from one readout commit and deployed to
 
 | Control | Behavior |
 | :--- | :--- |
-| 目录 | Toggle the left conclusion outline sidebar (`P1..Pn` titles, highlights current page, click to jump; auto-opens on wide panes) |
+| 目录 | Toggle the left conclusion outline sidebar (`P1..Pn` titles, highlights current page, click to jump; collapsed by default) |
 | 连读 / 单页 | Switch between continuous vertical reading and one-page view (`←/→`, `PageUp/PageDown`, `Space`, `Esc` to exit; syncs current page) |
 | 搜索 | Open in-view text search (`Cmd+F` / `Ctrl+F`) with hit highlighting and navigation |
 | Status badge | Quiet `✓` when clean; `⚠ N 提示` or `✕ N 错误` when issues exist. Click to open the diagnostics drawer |
 | 主题 dropdown | Preview another theme. View-only; the file's `theme:` is not changed |
-| 复制当前页 | Render the current page (or hover any page → `复制 PNG`) to a 1280×720 PNG and copy it to the clipboard |
+| 复制当前页 | Render the current page (or right-click any page → `复制 P<n> 为高清 PNG`) to a 1280×720 PNG and copy it to the clipboard |
 | 导出 HTML | Writes `<export folder>/<note name>.html` (folder from Settings, default `export` at the vault root), overwriting an existing file. Pages, CSS, local vault images, outline, and chart data are inlined. Plotly is loaded from `cdn.plot.ly` at the pinned version unless **导出 HTML 内嵌 Plotly** is on (≈4.6 MB, offline) |
 | 导出 PDF | Renders offline (Plotly and vault images inlined) in a hidden Electron window, waits for all charts to finish, and writes an exact 16:9 vector PDF to `<export folder>/<note name>.pdf` (falls back to the system print dialog if offscreen rendering is unavailable) |
 | 源码 | Switch the tab to Markdown |

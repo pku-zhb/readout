@@ -63,6 +63,8 @@ export interface ChartMount {
 export interface OutlineEntry {
   index: number;
   label: string;
+  startLine: number;
+  level: number;
   layoutId: string;
   isCover: boolean;
   isSection: boolean;
@@ -89,12 +91,16 @@ function buildOutlineEntry(pg: PageAST): OutlineEntry {
       sectionNumber = String(special.parsed.number);
     }
   }
+  const isCover = pg.layoutId === "cover";
+  const isSection = pg.layoutId === "section";
   return {
     index: pg.index,
     label: pg.label,
+    startLine: pg.startLine,
+    level: isCover || isSection ? 1 : 2,
     layoutId: pg.layoutId,
-    isCover: pg.layoutId === "cover",
-    isSection: pg.layoutId === "section",
+    isCover,
+    isSection,
     title: title || pg.label,
     sectionNumber,
   };

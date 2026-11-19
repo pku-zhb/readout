@@ -358,50 +358,6 @@ mark.ro-find-hit.is-current {
   background: var(--ro-canvas, #FFFFFF);
 }
 
-.ro-page-actions {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  z-index: 6;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.72);
-  color: #F8FAFC;
-  font-size: 11px;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.14s ease;
-}
-
-.ro-page-shell:hover .ro-page-actions {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-.ro-page-tag {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  color: #93C5FD;
-}
-
-.ro-page-copy {
-  appearance: none;
-  border: 1px solid rgba(248, 250, 252, 0.28);
-  background: transparent;
-  color: #FFFFFF;
-  border-radius: 3px;
-  padding: 1px 6px;
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.ro-page-copy:hover {
-  background: rgba(255, 255, 255, 0.16);
-}
-
 /* Canonical 1280 x 720 Page Canvas */
 .ro-page {
   width: 1280px;
@@ -1422,9 +1378,6 @@ mark.ro-find-hit.is-current {
     margin: 0;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-  }
-  .ro-page-actions {
-    display: none !important;
   }
   .ro-page-shell {
     width: 1280px !important;

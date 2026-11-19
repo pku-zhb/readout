@@ -1,7 +1,7 @@
 import { unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { normalizePath, Notice, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
+import { Menu, normalizePath, Notice, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
 import { compileReadout, type CompiledReadout, type OutlineEntry } from "../core/compiler";
 import { measurePages, overflowDiagnostics } from "../core/limits";
 import { escapeHtml } from "../core/markdown";
@@ -34,14 +34,14 @@ function getElectronRemote(): any | null {
 
 export class ReadoutView extends TextFileView {
   plugin: ReadoutPlugin;
+  navigation = true;
   rawText = "";
   presentMode = false;
   currentPage = 0;
   totalPages = 0;
   themeOverride = "";
   drawerOpen = false;
-  outlineOpen = true;
-  outlineUserToggled = false;
+  outlineOpen = false;
   findOpen = false;
 
   rootEl!: HTMLElement;
@@ -64,6 +64,10 @@ export class ReadoutView extends TextFileView {
   findHits: HTMLElement[] = [];
   findIdx = -1;
 
+  private outlineEntries: OutlineEntry[] = [];
+  private pendingEphemeralState: any = null;
+  private pageChangeListeners = new Set<(idx: number) => void>();
+  private outlineChangeListeners = new Set<() => void>();
   private loadedPlotly: any = null;
   private renderSeq = 0;
   private hasRenderedOnce = false;
@@ -136,16 +140,8 @@ export class ReadoutView extends TextFileView {
     this.outlineListEl = this.outlineEl.createDiv({ cls: "ro-outline-list" });
     this.stageEl = this.bodyEl.createDiv({ cls: "ro-stage" });
 
-    // Delegate wikilink clicks & hover preview + per-page copy button
+    // Delegate wikilink clicks & hover preview
     this.stageEl.addEventListener("click", (evt) => {
-      const copyBtn = (evt.target as HTMLElement)?.closest(".ro-page-copy") as HTMLElement | null;
-      if (copyBtn) {
-        evt.preventDefault();
-        evt.stopPropagation();
-        const idx = Number(copyBtn.getAttribute("data-index") || 0);
-        void this.copyPagePng(idx);
-        return;
-      }
       const target = (evt.target as HTMLElement)?.closest(".ro-wikilink") as HTMLElement | null;
       if (target) {
         evt.preventDefault();
@@ -154,6 +150,35 @@ export class ReadoutView extends TextFileView {
           void this.app.workspace.openLinkText(href, this.file?.path || "", evt.metaKey || evt.ctrlKey);
         }
       }
+    });
+
+    // Right-click any page for unobtrusive low-frequency actions (copy PNG, export)
+    this.stageEl.addEventListener("contextmenu", (evt) => {
+      const shell = (evt.target as HTMLElement)?.closest(".ro-page-shell") as HTMLElement | null;
+      if (!shell) return;
+      evt.preventDefault();
+      const idx = Number(shell.getAttribute("data-index") || 0);
+      const menu = new Menu();
+      menu.addItem((item) =>
+        item
+          .setTitle(`复制 P${idx + 1} 为高清 PNG`)
+          .setIcon("image")
+          .onClick(() => void this.copyPagePng(idx))
+      );
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("导出 PDF")
+          .setIcon("file-text")
+          .onClick(() => void this.exportPdfFile())
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("导出 HTML")
+          .setIcon("code")
+          .onClick(() => void this.exportHtmlFile())
+      );
+      menu.showAtMouseEvent(evt);
     });
 
     this.stageEl.addEventListener("mouseover", (evt) => {
@@ -181,12 +206,8 @@ export class ReadoutView extends TextFileView {
     });
 
     this.resizeObserver = new ResizeObserver(() => {
-      if (!this.outlineUserToggled && this.rootEl.clientWidth > 0) {
-        this.setOutlineOpen(this.rootEl.clientWidth >= 1060, false);
-      }
       this.updateScale();
     });
-    this.resizeObserver.observe(this.rootEl);
     this.resizeObserver.observe(this.stageEl);
 
     this.keyHandler = (e: KeyboardEvent) => {
@@ -230,9 +251,8 @@ export class ReadoutView extends TextFileView {
     const left = bar.createDiv({ cls: "ro-toolbar-group" });
     const right = bar.createDiv({ cls: "ro-toolbar-group" });
 
-    this.btnOutline = left.createEl("button", { cls: "ro-btn is-active", text: "目录" });
+    this.btnOutline = left.createEl("button", { cls: "ro-btn", text: "目录" });
     this.btnOutline.onclick = () => {
-      this.outlineUserToggled = true;
       this.setOutlineOpen(!this.outlineOpen, true);
     };
 
@@ -439,7 +459,55 @@ export class ReadoutView extends TextFileView {
     this.updateScale();
   }
 
+  /** Public outline metadata for external plugins (e.g. Quiet Outline). */
+  getOutline(): OutlineEntry[] {
+    return this.outlineEntries;
+  }
+
+  onPageChange(cb: (idx: number) => void): () => void {
+    this.pageChangeListeners.add(cb);
+    return () => this.pageChangeListeners.delete(cb);
+  }
+
+  onOutlineChange(cb: () => void): () => void {
+    this.outlineChangeListeners.add(cb);
+    return () => this.outlineChangeListeners.delete(cb);
+  }
+
+  /** Handle Obsidian link/heading navigation (`[[Note#Heading]]`, Search, Outline, Quick Switcher). */
+  setEphemeralState(state: any): void {
+    super.setEphemeralState(state);
+    if (!state) return;
+    if (!this.outlineEntries.length) {
+      this.pendingEphemeralState = state;
+      return;
+    }
+    this.pendingEphemeralState = null;
+    if (typeof state.page === "number") {
+      this.goToPage(state.page);
+      return;
+    }
+    if (typeof state.line === "number") {
+      const targetLine = state.line + 1; // Obsidian lines are 0-based; parser startLine is 1-based
+      let best = 0;
+      for (const entry of this.outlineEntries) {
+        if (entry.startLine <= targetLine) best = entry.index;
+        else break;
+      }
+      this.goToPage(best);
+      return;
+    }
+    if (typeof state.subpath === "string") {
+      const needle = state.subpath.replace(/^#+/, "").trim().toLowerCase();
+      if (needle) {
+        const hit = this.outlineEntries.find((e) => e.title.trim().toLowerCase() === needle);
+        if (hit) this.goToPage(hit.index);
+      }
+    }
+  }
+
   private setActivePageIndicator(idx: number): void {
+    const prev = this.currentPage;
     this.currentPage = Math.max(0, Math.min(Math.max(0, this.totalPages - 1), idx));
     this.pagerTextEl.textContent = `${this.currentPage + 1} / ${Math.max(1, this.totalPages)}`;
     const items = Array.from(this.outlineListEl.querySelectorAll(".ro-outline-item"));
@@ -448,9 +516,18 @@ export class ReadoutView extends TextFileView {
       el.classList.toggle("is-active", active);
       if (active) (el as HTMLElement).scrollIntoView({ block: "nearest" });
     });
+    if (this.currentPage !== prev) {
+      for (const cb of this.pageChangeListeners) {
+        try {
+          cb(this.currentPage);
+        } catch {
+          // ignore listener errors
+        }
+      }
+    }
   }
 
-  private goToPage(idx: number): void {
+  goToPage(idx: number): void {
     const shells = Array.from(this.stageEl.querySelectorAll(".ro-page-shell")) as HTMLElement[];
     if (!shells.length) return;
     const clamped = Math.max(0, Math.min(shells.length - 1, idx));
@@ -546,20 +623,24 @@ export class ReadoutView extends TextFileView {
     this.stageEl.innerHTML = compiled.pagesHtml
       .map(
         (html, i) =>
-          `<div class="ro-page-shell${i === this.currentPage ? " is-current" : ""}" data-index="${i}">
-            <div class="ro-page-actions">
-              <span class="ro-page-tag">P${i + 1}</span>
-              <button class="ro-page-copy" data-index="${i}" title="复制 P${i + 1} 为高清 PNG">复制 PNG</button>
-            </div>
-            ${html}
-          </div>`
+          `<div class="ro-page-shell${i === this.currentPage ? " is-current" : ""}" data-index="${i}">${html}</div>`
       )
       .join("\n");
 
+    this.outlineEntries = compiled.outline;
     this.renderOutline(compiled.outline);
     this.setActivePageIndicator(this.currentPage);
-    if (!this.outlineUserToggled && this.rootEl.clientWidth > 0) {
-      this.setOutlineOpen(this.rootEl.clientWidth >= 1060, false);
+    if (this.pendingEphemeralState) {
+      const st = this.pendingEphemeralState;
+      this.pendingEphemeralState = null;
+      this.setEphemeralState(st);
+    }
+    for (const cb of this.outlineChangeListeners) {
+      try {
+        cb();
+      } catch {
+        // ignore listener errors
+      }
     }
     this.updateScale();
 

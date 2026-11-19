@@ -116,7 +116,7 @@ export function buildStandaloneHtml(
   <div class="ro-view-root" style="${compiled.cssVarsStyle}; --ro-scale: 0.9;">
     <div class="ro-toolbar">
       <div class="ro-toolbar-group">
-        <button class="ro-btn is-active" id="btn-outline">目录</button>
+        <button class="ro-btn" id="btn-outline">目录</button>
         <span class="ro-toolbar-title">${escapeHtml(title)}</span>
       </div>
       <div class="ro-toolbar-group">
@@ -126,7 +126,7 @@ export function buildStandaloneHtml(
       </div>
     </div>
     <div class="ro-body">
-      <aside class="ro-outline is-open" id="outline">
+      <aside class="ro-outline" id="outline">
         <div class="ro-outline-hd">结论目录 (${compiled.outline.length})</div>
         <div class="ro-outline-list">${outlineItems}</div>
       </aside>
@@ -201,10 +201,6 @@ export function buildStandaloneHtml(
     });
     window.addEventListener("resize", updateScale);
     window.addEventListener("load", async () => {
-      if (window.innerWidth < 1100) {
-        outline.classList.remove("is-open");
-        document.getElementById("btn-outline").classList.remove("is-active");
-      }
       updateScale();
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
