@@ -1,0 +1,155 @@
+import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { compileDeck } from "./core/compiler";
+import { ensureBuiltinsRegistered, parseDeck, validateDeck } from "./core/parser";
+import {
+  BlockRegistry,
+  ChartRegistry,
+  exportCatalogMarkdown,
+  LayoutRegistry,
+  ThemeRegistry,
+} from "./core/registries";
+import { GS_LIGHT_THEME } from "./core/themes";
+import { IBDeckView, VIEW_TYPE_IB_DECK } from "./obsidian/view";
+
+const CUSTOM_THEMES_DIR = "05 Obsidian/slides/themes";
+
+export default class IBDeckPlugin extends Plugin {
+  /** Tracks leaves where the user explicitly clicked "Edit Markdown" so we don't force-reopen IBDeckView */
+  private markdownOverrideLeaves = new WeakMap<WorkspaceLeaf, string>();
+  private decoratedMarkdownViews = new WeakSet<MarkdownView>();
+
+  public api = {
+    ThemeRegistry,
+    LayoutRegistry,
+    BlockRegistry,
+    ChartRegistry,
+    parseDeck,
+    compileDeck,
+    validateDeck,
+    exportCatalogMarkdown,
+  };
+
+  async onload(): Promise<void> {
+    ensureBuiltinsRegistered();
+    await this.loadCustomVaultThemes();
+
+    this.registerView(VIEW_TYPE_IB_DECK, (leaf) => new IBDeckView(leaf, this));
+
+    this.addCommand({
+      id: "toggle-ib-deck-view",
+      name: "Toggle IB Deck Slide View / Markdown Editor",
+      callback: () => {
+        const leaf = this.app.workspace.activeLeaf;
+        if (!leaf) return;
+        if (leaf.view.getViewType() === VIEW_TYPE_IB_DECK) {
+          void this.switchLeafToMarkdown(leaf);
+        } else if (leaf.view instanceof MarkdownView && leaf.view.file) {
+          void this.switchLeafToDeck(leaf, leaf.view.file);
+        }
+      },
+    });
+
+    // Auto-open `deck: true` notes in IBDeckView when opened in a leaf
+    this.registerEvent(
+      this.app.workspace.on("file-open", (file) => {
+        if (!file || file.extension !== "md") return;
+        const leaf = this.app.workspace.activeLeaf;
+        if (!leaf) return;
+        this.maybeAutoSwitchLeaf(leaf, file);
+      })
+    );
+
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => {
+        for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+          const mv = leaf.view as MarkdownView;
+          if (mv?.file) {
+            this.ensureMarkdownToggleAction(mv);
+            this.maybeAutoSwitchLeaf(leaf, mv.file);
+          }
+        }
+      })
+    );
+
+    // Expose global reference for CLI doctor inspection
+    (window as any).IBDeck = this.api;
+  }
+
+  onunload(): void {
+    delete (window as any).IBDeck;
+  }
+
+  private isDeckFile(file: TFile): boolean {
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    return Boolean(fm && (fm.deck === true || fm.slides === "ib-deck"));
+  }
+
+  private maybeAutoSwitchLeaf(leaf: WorkspaceLeaf, file: TFile): void {
+    if (leaf.view.getViewType() === VIEW_TYPE_IB_DECK) return;
+    if (!this.isDeckFile(file)) return;
+    if (this.markdownOverrideLeaves.get(leaf) === file.path) return;
+    void this.switchLeafToDeck(leaf, file);
+  }
+
+  private ensureMarkdownToggleAction(mv: MarkdownView): void {
+    if (this.decoratedMarkdownViews.has(mv)) return;
+    this.decoratedMarkdownViews.add(mv);
+    mv.addAction("presentation", "切换为 IB Deck 画册视图", () => {
+      if (mv.file) {
+        this.markdownOverrideLeaves.delete(mv.leaf);
+        void this.switchLeafToDeck(mv.leaf, mv.file);
+      }
+    });
+  }
+
+  async switchLeafToDeck(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
+    this.markdownOverrideLeaves.delete(leaf);
+    await leaf.setViewState({
+      type: VIEW_TYPE_IB_DECK,
+      state: { file: file.path },
+      active: true,
+    });
+  }
+
+  async switchLeafToMarkdown(leaf: WorkspaceLeaf): Promise<void> {
+    const view = leaf.view as IBDeckView;
+    const filePath = view?.file?.path;
+    if (!filePath) return;
+    this.markdownOverrideLeaves.set(leaf, filePath);
+    await leaf.setViewState({
+      type: "markdown",
+      state: { file: filePath },
+      active: true,
+    });
+  }
+
+  async readPluginCss(): Promise<string> {
+    const cssPath = `${this.manifest.dir}/styles.css`;
+    if (await this.app.vault.adapter.exists(cssPath)) {
+      return await this.app.vault.adapter.read(cssPath);
+    }
+    return "";
+  }
+
+  async loadCustomVaultThemes(): Promise<void> {
+    try {
+      if (!(await this.app.vault.adapter.exists(CUSTOM_THEMES_DIR))) return;
+      const listed = await this.app.vault.adapter.list(CUSTOM_THEMES_DIR);
+      for (const f of listed.files) {
+        if (!f.endsWith(".json")) continue;
+        const raw = await this.app.vault.adapter.read(f);
+        const parsed = JSON.parse(raw);
+        if (parsed?.id) {
+          ThemeRegistry.register({
+            ...GS_LIGHT_THEME,
+            ...parsed,
+            tokens: { ...GS_LIGHT_THEME.tokens, ...(parsed.tokens || {}) },
+            chartPalette: { ...GS_LIGHT_THEME.chartPalette, ...(parsed.chartPalette || {}) },
+          });
+        }
+      }
+    } catch (e) {
+      console.warn("[ib-deck] Failed loading custom themes:", e);
+    }
+  }
+}

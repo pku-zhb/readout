@@ -1,0 +1,14 @@
+{
+  "name": "ib-deck",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "bun scripts/build.mjs",
+    "test": "bun test",
+    "doctor": "bun cli/doctor.ts",
+    "check": "bun run build && bun test && node --check main.js"
+  },
+  "dependencies": {
+    "yaml": "^2.7.0"
+  }
+}

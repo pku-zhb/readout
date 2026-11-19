@@ -1,0 +1,146 @@
+export type Tone = "neutral" | "em" | "pos" | "neg" | "warn";
+
+export interface ThemeSpec {
+  id: string;
+  name: string;
+  description: string;
+  isDark: boolean;
+  tokens: {
+    canvas: string;
+    surface: string;
+    subtle: string;
+    tint: string;
+    coverBg: string;
+    coverText: string;
+    coverSub: string;
+    coverAccent: string;
+    primary: string;
+    secondary: string;
+    sky: string;
+    ink: string;
+    body: string;
+    muted: string;
+    rule: string;
+    hairline: string;
+    pos: string;
+    posBg: string;
+    posBorder: string;
+    neg: string;
+    negBg: string;
+    negBorder: string;
+    warn: string;
+    warnBg: string;
+    warnBorder: string;
+    fontSans: string;
+    fontMono: string;
+  };
+  chartPalette: {
+    colorway: string[];
+    plotBg: string;
+    gridColor: string;
+    axisColor: string;
+    textColor: string;
+    mutedText: string;
+    paleBar: string;
+    hoverBg: string;
+    hoverText: string;
+    badgeBg: string;
+  };
+}
+
+export interface SlotDimension {
+  widthPx: number;
+  heightPx: number;
+}
+
+export interface LayoutSpec {
+  id: string;
+  name: string;
+  description: string;
+  slots: number;
+  /** CSS class applied to `.ibd-workspace` */
+  cssClass: string;
+  /** Default slot dimensions (assuming standard header + optional takeaway) */
+  slotDims: SlotDimension[];
+  /** Whether this layout hides standard content slide header/footer chrome (e.g. `cover`) */
+  chromeless?: boolean;
+}
+
+export interface RenderContext {
+  theme: ThemeSpec;
+  slotDim: SlotDimension;
+  hasTakeaway: boolean;
+  slideIndex: number;
+  slotIndex: number;
+}
+
+export interface BlockSpec {
+  id: string;
+  summary: string;
+  requiredKeys?: string[];
+  example: string;
+  validate?: (data: any) => string[];
+  renderHtml: (data: any, ctx: RenderContext) => string;
+}
+
+export interface CompiledPlotlySpec {
+  title?: string;
+  unit?: string;
+  heightPx: number;
+  data: any[];
+  layout: Record<string, any>;
+  config: Record<string, any>;
+}
+
+export interface ChartSpec {
+  id: string;
+  summary: string;
+  requiredKeys?: string[];
+  example: string;
+  validate?: (data: any) => string[];
+  compile: (data: any, ctx: RenderContext) => CompiledPlotlySpec;
+}
+
+export type SlotItem =
+  | { kind: "markdown"; raw: string; line: number }
+  | { kind: "block"; blockType: string; rawYaml: string; parsed: any; parseError?: string; line: number }
+  | { kind: "chart"; chartType: string; rawYaml: string; parsed: any; parseError?: string; line: number };
+
+export interface TakeawaySpec {
+  tone: Tone;
+  tag: string;
+  text: string;
+}
+
+export interface SlideAST {
+  index: number;
+  label: string;
+  startLine: number;
+  layoutId: string;
+  explicitLayout: boolean;
+  trackerLeft?: string;
+  trackerRight?: string;
+  title?: string;
+  subtitle?: string;
+  takeaway?: TakeawaySpec;
+  sourceLeft?: string;
+  sourceRight?: string;
+  notes?: string;
+  slots: SlotItem[][];
+}
+
+export interface DeckAST {
+  frontmatter: Record<string, any>;
+  isDeck: boolean;
+  themeId: string;
+  aspect: string;
+  slides: SlideAST[];
+}
+
+export interface Diagnostic {
+  severity: "ERROR" | "WARN";
+  code: string;
+  location: string;
+  message: string;
+  fix: string;
+}
