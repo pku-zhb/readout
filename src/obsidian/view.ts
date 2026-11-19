@@ -1,20 +1,20 @@
 import { normalizePath, Notice, TextFileView, WorkspaceLeaf } from "obsidian";
-import { compileDeck } from "../core/compiler";
-import { parseDeck } from "../core/parser";
+import { compileReadout } from "../core/compiler";
+import { parseReadout } from "../core/parser";
 import { ThemeRegistry } from "../core/registries";
 import type { Diagnostic } from "../core/types";
-import type IBDeckPlugin from "../main";
-import { measureSlides, overflowDiagnostics } from "../core/limits";
+import type ReadoutPlugin from "../main";
+import { measurePages, overflowDiagnostics } from "../core/limits";
 import { buildStandaloneHtml } from "./exporter";
 import { ensurePlotly, readPlotlySource } from "./plotly";
 
-export const VIEW_TYPE_IB_DECK = "ib-deck";
+export const VIEW_TYPE_READOUT = "readout";
 
-export class IBDeckView extends TextFileView {
-  plugin: IBDeckPlugin;
+export class ReadoutView extends TextFileView {
+  plugin: ReadoutPlugin;
   rawText = "";
   presentMode = false;
-  currentSlide = 0;
+  currentPage = 0;
   themeOverride = "";
   drawerOpen = false;
 
@@ -25,21 +25,21 @@ export class IBDeckView extends TextFileView {
   resizeObserver: ResizeObserver | null = null;
   keyHandler: ((e: KeyboardEvent) => void) | null = null;
 
-  constructor(leaf: WorkspaceLeaf, plugin: IBDeckPlugin) {
+  constructor(leaf: WorkspaceLeaf, plugin: ReadoutPlugin) {
     super(leaf);
     this.plugin = plugin;
   }
 
   getViewType(): string {
-    return VIEW_TYPE_IB_DECK;
+    return VIEW_TYPE_READOUT;
   }
 
   getDisplayText(): string {
-    return this.file ? `${this.file.basename}` : "IB Deck";
+    return this.file ? `${this.file.basename}` : "Readout";
   }
 
   getIcon(): string {
-    return "presentation";
+    return "book-open";
   }
 
   getViewData(): string {
@@ -48,7 +48,7 @@ export class IBDeckView extends TextFileView {
 
   setViewData(data: string, _clear: boolean): void {
     this.rawText = data;
-    void this.renderDeck();
+    void this.renderReadout();
   }
 
   clear(): void {
@@ -61,14 +61,14 @@ export class IBDeckView extends TextFileView {
     this.contentEl.style.padding = "0";
     this.contentEl.style.overflow = "hidden";
 
-    this.rootEl = this.contentEl.createDiv({ cls: "ibd-view-root" });
+    this.rootEl = this.contentEl.createDiv({ cls: "ro-view-root" });
     this.buildToolbar();
-    this.drawerEl = this.rootEl.createDiv({ cls: "ibd-diag-drawer" });
-    this.stageEl = this.rootEl.createDiv({ cls: "ibd-stage" });
+    this.drawerEl = this.rootEl.createDiv({ cls: "ro-diag-drawer" });
+    this.stageEl = this.rootEl.createDiv({ cls: "ro-stage" });
 
-    // Delegate wikilink clicks inside slides
+    // Delegate wikilink clicks inside pages
     this.stageEl.addEventListener("click", (evt) => {
-      const target = (evt.target as HTMLElement)?.closest(".ibd-wikilink") as HTMLElement | null;
+      const target = (evt.target as HTMLElement)?.closest(".ro-wikilink") as HTMLElement | null;
       if (target) {
         evt.preventDefault();
         const href = target.getAttribute("data-href");
@@ -86,10 +86,10 @@ export class IBDeckView extends TextFileView {
       if (this.app.workspace.activeLeaf !== this.leaf) return;
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
-        this.goToSlide(this.currentSlide + 1);
+        this.goToPage(this.currentPage + 1);
       } else if (e.key === "ArrowLeft" || e.key === "PageUp") {
         e.preventDefault();
-        this.goToSlide(this.currentSlide - 1);
+        this.goToPage(this.currentPage - 1);
       } else if (e.key === "Escape") {
         this.setPresentMode(false);
       }
@@ -103,12 +103,12 @@ export class IBDeckView extends TextFileView {
   }
 
   private buildToolbar(): void {
-    const bar = this.rootEl.createDiv({ cls: "ibd-toolbar" });
-    const left = bar.createDiv({ cls: "ibd-toolbar-group" });
-    const right = bar.createDiv({ cls: "ibd-toolbar-group" });
+    const bar = this.rootEl.createDiv({ cls: "ro-toolbar" });
+    const left = bar.createDiv({ cls: "ro-toolbar-group" });
+    const right = bar.createDiv({ cls: "ro-toolbar-group" });
 
-    const btnScroll = left.createEl("button", { cls: "ibd-btn is-active", text: "画册连读" });
-    const btnPresent = left.createEl("button", { cls: "ibd-btn", text: "单页演示" });
+    const btnScroll = left.createEl("button", { cls: "ro-btn is-active", text: "连读视图" });
+    const btnPresent = left.createEl("button", { cls: "ro-btn", text: "单页翻阅" });
 
     btnScroll.onclick = () => {
       btnScroll.classList.add("is-active");
@@ -122,33 +122,33 @@ export class IBDeckView extends TextFileView {
     };
 
     // Theme selector
-    const themeSelect = left.createEl("select", { cls: "ibd-select" });
+    const themeSelect = left.createEl("select", { cls: "ro-select" });
     themeSelect.createEl("option", { value: "", text: "主题：跟随文档" });
     for (const t of ThemeRegistry.list()) {
       themeSelect.createEl("option", { value: t.id, text: `主题：${t.id}` });
     }
     themeSelect.onchange = () => {
       this.themeOverride = themeSelect.value;
-      void this.renderDeck();
+      void this.renderReadout();
     };
 
-    this.badgeEl = left.createSpan({ cls: "ibd-status-badge is-ok", text: "✓ 校验通过" });
+    this.badgeEl = left.createSpan({ cls: "ro-status-badge is-ok", text: "✓ 校验通过" });
     this.badgeEl.onclick = () => {
       this.drawerOpen = !this.drawerOpen;
       this.drawerEl.classList.toggle("is-open", this.drawerOpen);
     };
 
-    const btnSource = right.createEl("button", { cls: "ibd-btn", text: "编辑源码" });
+    const btnSource = right.createEl("button", { cls: "ro-btn", text: "查看源码" });
     btnSource.onclick = () => {
       void this.plugin.switchLeafToMarkdown(this.leaf);
     };
 
-    const btnExportHtml = right.createEl("button", { cls: "ibd-btn", text: "导出 HTML" });
+    const btnExportHtml = right.createEl("button", { cls: "ro-btn", text: "导出 HTML" });
     btnExportHtml.onclick = () => {
       void this.exportHtmlFile();
     };
 
-    const btnPrint = right.createEl("button", { cls: "ibd-btn", text: "导出 PDF" });
+    const btnPrint = right.createEl("button", { cls: "ro-btn", text: "导出 PDF" });
     btnPrint.onclick = () => {
       void this.printPdf();
     };
@@ -157,15 +157,15 @@ export class IBDeckView extends TextFileView {
   private setPresentMode(on: boolean): void {
     this.presentMode = on;
     this.stageEl.classList.toggle("is-present", on);
-    if (on) this.goToSlide(this.currentSlide);
+    if (on) this.goToPage(this.currentPage);
     this.updateScale();
   }
 
-  private goToSlide(idx: number): void {
-    const shells = Array.from(this.stageEl.querySelectorAll(".ibd-slide-shell"));
+  private goToPage(idx: number): void {
+    const shells = Array.from(this.stageEl.querySelectorAll(".ro-page-shell"));
     if (!shells.length) return;
-    this.currentSlide = Math.max(0, Math.min(shells.length - 1, idx));
-    shells.forEach((el, i) => el.classList.toggle("is-current", i === this.currentSlide));
+    this.currentPage = Math.max(0, Math.min(shells.length - 1, idx));
+    shells.forEach((el, i) => el.classList.toggle("is-current", i === this.currentPage));
   }
 
   private updateScale(): void {
@@ -176,24 +176,24 @@ export class IBDeckView extends TextFileView {
     const scale = this.presentMode
       ? Math.min((w - 28) / 1280, Math.max(0.3, (h - 24) / 720))
       : Math.min(1.0, Math.max(0.35, (w - 48) / 1280));
-    this.rootEl.style.setProperty("--ibd-scale", scale.toFixed(4));
+    this.rootEl.style.setProperty("--ro-scale", scale.toFixed(4));
   }
 
-  async renderDeck(): Promise<void> {
+  async renderReadout(): Promise<void> {
     if (!this.stageEl || !this.rawText) return;
-    const ast = parseDeck(this.rawText);
-    const compiled = compileDeck(ast, this.themeOverride || undefined);
+    const ast = parseReadout(this.rawText);
+    const compiled = compileReadout(ast, this.themeOverride || undefined);
 
     // Apply theme CSS variables
     for (const pair of compiled.cssVarsStyle.split(";")) {
-      const [k, v] = pair.split(":");
-      if (k && v) this.rootEl.style.setProperty(k.trim(), v.trim());
+      const idx = pair.indexOf(":");
+      if (idx > 0) this.rootEl.style.setProperty(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
     }
 
-    this.stageEl.innerHTML = compiled.slidesHtml
+    this.stageEl.innerHTML = compiled.pagesHtml
       .map(
         (html, i) =>
-          `<div class="ibd-slide-shell${i === this.currentSlide ? " is-current" : ""}">${html}</div>`
+          `<div class="ro-page-shell${i === this.currentPage ? " is-current" : ""}">${html}</div>`
       )
       .join("\n");
 
@@ -210,7 +210,7 @@ export class IBDeckView extends TextFileView {
           code: "PLOTLY_UNAVAILABLE",
           location: "Plugin",
           message: String(err?.message || err),
-          fix: "Reinstall the ib-deck release so plotly.min.js sits next to main.js.",
+          fix: "Reinstall the readout release so plotly.min.js sits next to main.js.",
         });
       }
       if (Plotly) {
@@ -223,7 +223,7 @@ export class IBDeckView extends TextFileView {
               compiled.diagnostics.push({
                 severity: "ERROR",
                 code: "PLOTLY_RENDER_ERR",
-                location: `${ch.slideLabel} S${ch.slotIndex}`,
+                location: `${ch.pageLabel} S${ch.slotIndex}`,
                 message: String(err?.message || err),
                 fix: "Check chart numeric arrays and YAML schema.",
               });
@@ -233,8 +233,8 @@ export class IBDeckView extends TextFileView {
       }
     }
 
-    // Same overflow rule as the CLI Doctor (shared measureSlides + overflowDiagnostics)
-    compiled.diagnostics.push(...overflowDiagnostics(measureSlides(this.stageEl)));
+    // Same overflow rule as the CLI Doctor (shared measurePages + overflowDiagnostics)
+    compiled.diagnostics.push(...overflowDiagnostics(measurePages(this.stageEl)));
     this.updateDiagnosticsUI(compiled.diagnostics);
   }
 
@@ -242,7 +242,7 @@ export class IBDeckView extends TextFileView {
     const errs = diags.filter((d) => d.severity === "ERROR");
     const warns = diags.filter((d) => d.severity === "WARN");
 
-    this.badgeEl.className = "ibd-status-badge";
+    this.badgeEl.className = "ro-status-badge";
     if (errs.length > 0) {
       this.badgeEl.classList.add("is-err");
       this.badgeEl.textContent = `✕ ${errs.length} 错误` + (warns.length ? ` · ${warns.length} 提示` : "");
@@ -271,8 +271,8 @@ export class IBDeckView extends TextFileView {
 
   private async exportHtmlFile(): Promise<void> {
     if (!this.file) return;
-    const ast = parseDeck(this.rawText);
-    const compiled = compileDeck(ast, this.themeOverride || undefined);
+    const ast = parseReadout(this.rawText);
+    const compiled = compileReadout(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
     const plotly = this.plugin.settings.embedPlotlyInExport
       ? { inline: await readPlotlySource(this.plugin) }
@@ -290,8 +290,8 @@ export class IBDeckView extends TextFileView {
 
   private async printPdf(): Promise<void> {
     if (!this.file) return;
-    const ast = parseDeck(this.rawText);
-    const compiled = compileDeck(ast, this.themeOverride || undefined);
+    const ast = parseReadout(this.rawText);
+    const compiled = compileReadout(ast, this.themeOverride || undefined);
     const css = await this.plugin.readPluginCss();
     // The print window is transient, so it always inlines Plotly and works offline.
     const html = buildStandaloneHtml(this.file.basename, compiled, css, { inline: await readPlotlySource(this.plugin) });

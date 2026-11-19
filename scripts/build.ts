@@ -3,7 +3,7 @@
  * Build everything a release needs:
  *   main.js, styles.css, manifest.json, plotly.min.js   -> Obsidian plugin
  *   dist/skill/scripts/doctor.js                        -> bundled CLI Doctor
- *   dist/skill/references/{plugin.md, dsl.md}           -> strict docs for the obsidian-slides skill
+ *   dist/skill/references/{plugin.md, dsl.md}           -> strict docs for the readout skill
  */
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -22,8 +22,8 @@ function gitBuildId(): string {
   }
 }
 
-const buildId = process.env.IBDECK_BUILD_ID || gitBuildId();
-const define = { __IBDECK_BUILD__: JSON.stringify(buildId) };
+const buildId = process.env.READOUT_BUILD_ID || gitBuildId();
+const define = { __READOUT_BUILD__: JSON.stringify(buildId) };
 
 async function bundle(opts: Parameters<typeof Bun.build>[0], label: string) {
   const result = await Bun.build(opts);
@@ -72,7 +72,7 @@ writeFileSync(
 
 const { renderComponentReference } = await import("../src/core/reference.ts");
 const banner = (src: string) =>
-  `<!-- Generated from ib-deck ${buildId} (${src}). Do not edit this copy; change the ib-deck repo and redeploy. -->\n\n`;
+  `<!-- Generated from readout ${buildId} (${src}). Do not edit this copy; change the readout repo and redeploy. -->\n\n`;
 writeFileSync(
   resolve("dist/skill/references/plugin.md"),
   banner("docs/plugin.md") + readFileSync(resolve("docs/plugin.md"), "utf8")
@@ -85,4 +85,4 @@ writeFileSync(
     renderComponentReference()
 );
 
-console.log(`Built ib-deck ${buildId}: main.js, plotly.min.js, dist/skill/{scripts/doctor.js, references/*.md}`);
+console.log(`Built readout ${buildId}: main.js, plotly.min.js, dist/skill/{scripts/doctor.js, references/*.md}`);

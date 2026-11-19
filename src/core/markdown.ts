@@ -1,7 +1,7 @@
 /**
- * Institutional Markdown & Inline Formatter for IB Deck.
+ * Institutional Markdown & Inline Formatter for Readout.
  * - Immune to `$14.5/GB` currency false-positives.
- * - Supports pure-text semantic pill syntax: `[pos:Text]`, `[neg:Text]`, `[warn:Text]`, `[em:Text]`, `[pill:Text]`.
+ * - Supports pure-text semantic pill syntax: `[pos:Text]`, `[neg:Text]`, `[warn:Text]`, `[em:Text]`, `[navy:Text]`.
  * - Supports Obsidian wikilinks: `[[Note Name]]` or `[[Note Path|Display Label]]`.
  * - Supports table row modifiers in first cell: `[total] Label`, `[alert] Label`, `[pos] Label`, `[group] Section`.
  */
@@ -31,13 +31,13 @@ export function renderInline(raw: string): string {
 
   // Semantic pills: `[pos:A 级硬锚]`, `[neg:-28%]`, `[warn:待核]`, `[em:重点]`
   text = text.replace(/\[(pos|neg|warn|em|navy):([^\]]+)\]/g, (_m, tone, label) => {
-    return `<span class="ibd-pill is-${tone}">${label}</span>`;
+    return `<span class="ro-pill is-${tone}">${label}</span>`;
   });
 
   // Obsidian wikilinks: `[[target|alias]]` or `[[target]]`
   text = text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, target, alias) => {
     const label = alias || target;
-    return `<a href="#" class="ibd-wikilink" data-href="${target.trim()}">${label.trim()}</a>`;
+    return `<a href="#" class="ro-wikilink" data-href="${target.trim()}">${label.trim()}</a>`;
   });
 
   // Standard Markdown links: `[label](url)`
@@ -111,7 +111,7 @@ export function renderMarkdown(md: string): string {
     const hm = /^(#{1,4})\s+(.+)$/.exec(trimmed);
     if (hm) {
       const level = hm[1].length;
-      html.push(`<h${level} class="ibd-md-h${level}">${renderInline(hm[2])}</h${level}>`);
+      html.push(`<h${level} class="ro-md-h${level}">${renderInline(hm[2])}</h${level}>`);
       i++;
       continue;
     }
@@ -130,7 +130,7 @@ export function renderMarkdown(md: string): string {
         qLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i++;
       }
-      html.push(`<blockquote class="ibd-quote">${renderInline(qLines.join(" "))}</blockquote>`);
+      html.push(`<blockquote class="ro-quote">${renderInline(qLines.join(" "))}</blockquote>`);
       continue;
     }
 
@@ -175,7 +175,7 @@ export function renderMarkdown(md: string): string {
         const al = aligns[colIdx] || (colIdx === 0 ? "left" : "right");
         return `<th class="col-${al}">${renderInline(h)}</th>`;
       });
-      html.push(`<table class="ibd-table"><thead><tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
+      html.push(`<table class="ro-table"><thead><tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
       continue;
     }
 
@@ -191,7 +191,7 @@ export function renderMarkdown(md: string): string {
         items.push(`<li>${renderInline(m[1])}</li>`);
         i++;
       }
-      html.push(`<${tag} class="ibd-list">${items.join("")}</${tag}>`);
+      html.push(`<${tag} class="ro-list">${items.join("")}</${tag}>`);
       continue;
     }
 
@@ -206,7 +206,7 @@ export function renderMarkdown(md: string): string {
       pLines.push(lines[i].trim());
       i++;
     }
-    html.push(`<p class="ibd-p">${renderInline(pLines.join(" "))}</p>`);
+    html.push(`<p class="ro-p">${renderInline(pLines.join(" "))}</p>`);
   }
 
   return html.join("\n");

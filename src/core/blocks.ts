@@ -24,10 +24,10 @@ function normTone(raw?: string): Tone {
 
 function renderExhibitWrap(title: string | undefined, unit: string | undefined, inner: string): string {
   if (!title && !unit) return inner;
-  return `<div class="ibd-exhibit">
-    <div class="ibd-exhibit-hd">
-      <span class="ibd-exhibit-title">${renderInline(title || "")}</span>
-      <span class="ibd-exhibit-unit">${renderInline(unit || "")}</span>
+  return `<div class="ro-exhibit">
+    <div class="ro-exhibit-hd">
+      <span class="ro-exhibit-title">${renderInline(title || "")}</span>
+      <span class="ro-exhibit-unit">${renderInline(unit || "")}</span>
     </div>
     ${inner}
   </div>`;
@@ -40,10 +40,10 @@ function renderKvRows(rows: any[]): string {
       const [k, v, toneRaw] = Array.isArray(r) ? r : [r?.key ?? r?.k, r?.value ?? r?.v, r?.tone];
       const tone = normTone(toneRaw);
       const cls = tone !== "neutral" ? ` is-${tone}` : "";
-      return `<div class="ibd-kv-row"><span class="ibd-kv-k">${renderInline(String(k ?? ""))}</span><span class="ibd-kv-v${cls}">${renderInline(String(v ?? ""))}</span></div>`;
+      return `<div class="ro-kv-row"><span class="ro-kv-k">${renderInline(String(k ?? ""))}</span><span class="ro-kv-v${cls}">${renderInline(String(v ?? ""))}</span></div>`;
     })
     .join("");
-  return `<div class="ibd-kv">${html}</div>`;
+  return `<div class="ro-kv">${html}</div>`;
 }
 
 export const BUILTIN_BLOCKS: BlockSpec[] = [
@@ -66,9 +66,9 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         .map((item) => {
           const [val, lbl, toneRaw] = Array.isArray(item) ? item : [item?.val ?? item?.value, item?.label, item?.tone];
           const tone = normTone(toneRaw);
-          return `<div class="ibd-cover-kpi">
-            <div class="ibd-cover-kpi-val${tone !== "neutral" ? ` is-${tone}` : ""}">${renderInline(String(val ?? ""))}</div>
-            <div class="ibd-cover-kpi-lbl">${renderInline(String(lbl ?? ""))}</div>
+          return `<div class="ro-cover-kpi">
+            <div class="ro-cover-kpi-val${tone !== "neutral" ? ` is-${tone}` : ""}">${renderInline(String(val ?? ""))}</div>
+            <div class="ro-cover-kpi-lbl">${renderInline(String(lbl ?? ""))}</div>
           </div>`;
         })
         .join("");
@@ -80,17 +80,17 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         })
         .join("");
 
-      return `<div class="ibd-cover">
-        <div class="ibd-cover-top">
+      return `<div class="ro-cover">
+        <div class="ro-cover-top">
           <span>${renderInline(String(data?.kicker || ""))}</span>
           <span>${escapeHtml(String(data?.date || ""))}</span>
         </div>
-        <div class="ibd-cover-hero">
+        <div class="ro-cover-hero">
           <h1>${renderInline(String(data?.title || ""))}</h1>
-          ${data?.subtitle ? `<p class="ibd-cover-sub">${renderInline(String(data.subtitle))}</p>` : ""}
+          ${data?.subtitle ? `<p class="ro-cover-sub">${renderInline(String(data.subtitle))}</p>` : ""}
         </div>
-        ${kpis.length ? `<div class="ibd-cover-kpis cols-${Math.min(4, Math.max(2, kpis.length))}">${kpiHtml}</div>` : ""}
-        ${meta.length ? `<div class="ibd-cover-meta">${metaHtml}</div>` : ""}
+        ${kpis.length ? `<div class="ro-cover-kpis cols-${Math.min(4, Math.max(2, kpis.length))}">${kpiHtml}</div>` : ""}
+        ${meta.length ? `<div class="ro-cover-meta">${metaHtml}</div>` : ""}
       </div>`;
     },
   },
@@ -109,14 +109,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
     renderHtml(data) {
       const tone = normTone(data?.tone);
       const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
-      return `<div class="ibd-pillar${toneCls}">
-        ${data?.tag ? `<div class="ibd-pillar-tag">${renderInline(String(data.tag))}</div>` : ""}
-        <div class="ibd-pillar-title">${renderInline(String(data?.title || ""))}</div>
+      return `<div class="ro-pillar${toneCls}">
+        ${data?.tag ? `<div class="ro-pillar-tag">${renderInline(String(data.tag))}</div>` : ""}
+        <div class="ro-pillar-title">${renderInline(String(data?.title || ""))}</div>
         ${
           data?.kpi
-            ? `<div class="ibd-bigval${toneCls}">
-                <div class="ibd-bigval-num">${renderInline(String(data.kpi))}</div>
-                ${data?.kpiSub ? `<div class="ibd-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
+            ? `<div class="ro-bigval${toneCls}">
+                <div class="ro-bigval-num">${renderInline(String(data.kpi))}</div>
+                ${data?.kpiSub ? `<div class="ro-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
               </div>`
             : ""
         }
@@ -140,13 +140,13 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
           const [val, sub, toneRaw] = Array.isArray(it) ? it : [it?.value ?? it?.val, it?.sub ?? it?.label, it?.tone];
           const tone = normTone(toneRaw);
           const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
-          return `<div class="ibd-bigval${toneCls}">
-            <div class="ibd-bigval-num">${renderInline(String(val ?? ""))}</div>
-            ${sub ? `<div class="ibd-bigval-sub">${renderInline(String(sub))}</div>` : ""}
+          return `<div class="ro-bigval${toneCls}">
+            <div class="ro-bigval-num">${renderInline(String(val ?? ""))}</div>
+            ${sub ? `<div class="ro-bigval-sub">${renderInline(String(sub))}</div>` : ""}
           </div>`;
         })
         .join("");
-      return `<div class="ibd-kpi-grid cols-${cols}">${cards}</div>`;
+      return `<div class="ro-kpi-grid cols-${cols}">${cards}</div>`;
     },
   },
   {
@@ -163,9 +163,9 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
     renderHtml(data) {
       const kpiTone = normTone(data?.kpiTone ?? data?.tone);
       const hero = data?.kpi
-        ? `<div class="ibd-bigval${kpiTone !== "neutral" ? ` is-${kpiTone}` : ""}" style="margin-bottom:8px;">
-            <div class="ibd-bigval-num">${renderInline(String(data.kpi))}</div>
-            ${data?.kpiSub ? `<div class="ibd-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
+        ? `<div class="ro-bigval${kpiTone !== "neutral" ? ` is-${kpiTone}` : ""}" style="margin-bottom:8px;">
+            <div class="ro-bigval-num">${renderInline(String(data.kpi))}</div>
+            ${data?.kpiSub ? `<div class="ro-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
           </div>`
         : "";
       return renderExhibitWrap(data?.title, data?.unit, `${hero}${renderKvRows(data?.rows || [])}`);
@@ -190,24 +190,24 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const parts: string[] = [];
       for (const st of steps) {
         if (typeof st === "string" && st.length <= 4) {
-          parts.push(`<div class="ibd-op">${escapeHtml(st)}</div>`);
+          parts.push(`<div class="ro-op">${escapeHtml(st)}</div>`);
         } else if (st && typeof st === "object" && !Array.isArray(st) && "op" in st && !("val" in st) && !("value" in st)) {
-          parts.push(`<div class="ibd-op">${escapeHtml(String(st.op))}</div>`);
+          parts.push(`<div class="ro-op">${escapeHtml(String(st.op))}</div>`);
         } else {
           const [val, lbl, toneRaw, trailingOp] = Array.isArray(st)
             ? st
             : [st?.val ?? st?.value, st?.label ?? st?.sub, st?.tone, st?.nextOp];
           const tone = normTone(toneRaw);
-          parts.push(`<div class="ibd-node${tone !== "neutral" ? ` is-${tone}` : ""}">
+          parts.push(`<div class="ro-node${tone !== "neutral" ? ` is-${tone}` : ""}">
             <b>${renderInline(String(val ?? ""))}</b>
             ${lbl ? `<span>${renderInline(String(lbl))}</span>` : ""}
           </div>`);
           if (trailingOp) {
-            parts.push(`<div class="ibd-op">${escapeHtml(String(trailingOp))}</div>`);
+            parts.push(`<div class="ro-op">${escapeHtml(String(trailingOp))}</div>`);
           }
         }
       }
-      return renderExhibitWrap(data?.title, data?.unit, `<div class="ibd-flow">${parts.join("")}</div>`);
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-flow">${parts.join("")}</div>`);
     },
   },
   {
@@ -242,13 +242,13 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         .map((p) => {
           const pct = Math.max(4, Math.min(100, Math.round((Math.abs(p.score) / maxScore) * 100)));
           const cls = p.tone !== "neutral" ? ` is-${p.tone}` : "";
-          return `<div class="ibd-baritem${cls}" style="--pct:${pct}%;">
+          return `<div class="ro-baritem${cls}" style="--pct:${pct}%;">
             <span>${renderInline(String(p.label ?? ""))}</span>
             <b>${renderInline(String(p.display ?? ""))}</b>
           </div>`;
         })
         .join("");
-      return renderExhibitWrap(data?.title, data?.unit, `<div class="ibd-barlist">${rows}</div>`);
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-barlist">${rows}</div>`);
     },
   },
   {
@@ -305,23 +305,23 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
               const pct = (v / sum) * 100;
               const col = cats[idx]?.color || palette[idx % palette.length];
               const txt = pct >= 14 ? `${Math.round(pct)}%` : "";
-              return `<div class="ibd-catseg" style="width:${pct.toFixed(1)}%;background:${col};">${txt}</div>`;
+              return `<div class="ro-catseg" style="width:${pct.toFixed(1)}%;background:${col};">${txt}</div>`;
             })
             .join("");
-          return `<div class="ibd-catrow">
-            <div class="ibd-catlabel">${renderInline(String(b?.label || ""))}</div>
-            <div class="ibd-catbar">${segs}</div>
+          return `<div class="ro-catrow">
+            <div class="ro-catlabel">${renderInline(String(b?.label || ""))}</div>
+            <div class="ro-catbar">${segs}</div>
           </div>`;
         })
         .join("");
 
       const legendHtml = cats.length
-        ? `<div class="ibd-catlegend">${cats
-            .map((c) => `<span><i class="ibd-catdot" style="background:${c.color};"></i>${escapeHtml(c.name)}</span>`)
+        ? `<div class="ro-catlegend">${cats
+            .map((c) => `<span><i class="ro-catdot" style="background:${c.color};"></i>${escapeHtml(c.name)}</span>`)
             .join("")}</div>`
         : "";
 
-      return renderExhibitWrap(data?.title, data?.unit, `<div class="ibd-catwrap">${barsHtml}${legendHtml}</div>`);
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-catwrap">${barsHtml}${legendHtml}</div>`);
     },
   },
   {
@@ -367,7 +367,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       return renderExhibitWrap(
         data?.title,
         data?.unit,
-        `<table class="ibd-table ibd-matrix"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`
+        `<table class="ro-table ro-matrix"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`
       );
     },
   },
@@ -389,7 +389,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const trs = rows
         .map((r) => {
           const tds = (r || [])
-            .map((c, idx) => `<td class="col-left${idx === 0 ? " ibd-vs-dim" : ""}">${renderInline(String(c ?? ""))}</td>`)
+            .map((c, idx) => `<td class="col-left${idx === 0 ? " ro-vs-dim" : ""}">${renderInline(String(c ?? ""))}</td>`)
             .join("");
           return `<tr>${tds}</tr>`;
         })
@@ -397,7 +397,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       return renderExhibitWrap(
         data?.title,
         data?.unit,
-        `<table class="ibd-table ibd-vs"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`
+        `<table class="ro-table ro-vs"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`
       );
     },
   },
@@ -420,14 +420,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const cols = Math.min(4, Math.max(1, items.length));
       const cards = items
         .map((it) => {
-          return `<div class="ibd-signpost">
-            ${it?.time ? `<div class="ibd-signpost-time">${renderInline(String(it.time))}</div>` : ""}
-            <div class="ibd-signpost-title">${renderInline(String(it?.title || ""))}</div>
+          return `<div class="ro-signpost">
+            ${it?.time ? `<div class="ro-signpost-time">${renderInline(String(it.time))}</div>` : ""}
+            <div class="ro-signpost-title">${renderInline(String(it?.title || ""))}</div>
             ${renderKvRows(it?.rows || [])}
           </div>`;
         })
         .join("");
-      return renderExhibitWrap(data?.title, data?.unit, `<div class="ibd-signposts cols-${cols}">${cards}</div>`);
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-signposts cols-${cols}">${cards}</div>`);
     },
   },
 ];

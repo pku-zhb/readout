@@ -1,4 +1,4 @@
-import type { CompiledDeck } from "../core/compiler";
+import type { CompiledReadout } from "../core/compiler";
 import { PLOTLY_CDN_URL } from "../core/build-info";
 import { escapeHtml } from "../core/markdown";
 
@@ -6,12 +6,12 @@ import { escapeHtml } from "../core/markdown";
 export type PlotlyEmbed = { inline: string } | { cdn: true };
 
 /**
- * Build a single HTML file with slides, CSS, and chart specs inlined. Plotly is either inlined
+ * Build a single HTML file with pages, CSS, and chart specs inlined. Plotly is either inlined
  * (renders offline, ~4.6 MB) or loaded from the CDN at the same pinned version (needs network).
  */
 export function buildStandaloneHtml(
   title: string,
-  compiled: CompiledDeck,
+  compiled: CompiledReadout,
   pluginCss: string,
   plotly: PlotlyEmbed
 ): string {
@@ -19,8 +19,8 @@ export function buildStandaloneHtml(
     "inline" in plotly
       ? `<script>${plotly.inline.replace(/<\/script/gi, "<\\/script")}</script>`
       : `<script src="${PLOTLY_CDN_URL}"></script>`;
-  const shells = compiled.slidesHtml
-    .map((sHtml, i) => `<div class="ibd-slide-shell${i === 0 ? " is-current" : ""}">${sHtml}</div>`)
+  const shells = compiled.pagesHtml
+    .map((pHtml, i) => `<div class="ro-page-shell${i === 0 ? " is-current" : ""}">${pHtml}</div>`)
     .join("\n");
 
   const chartsJson = JSON.stringify(
@@ -43,33 +43,33 @@ export function buildStandaloneHtml(
     html, body { margin: 0; padding: 0; height: 100%; background: #EEF2F6; }
     ${pluginCss}
     @media print {
-      .ibd-toolbar { display: none !important; }
-      .ibd-stage { display: block !important; padding: 0 !important; overflow: visible !important; background: #FFF !important; }
-      .ibd-slide-shell { display: block !important; margin: 0 !important; }
+      .ro-toolbar { display: none !important; }
+      .ro-stage { display: block !important; padding: 0 !important; overflow: visible !important; background: #FFF !important; }
+      .ro-page-shell { display: block !important; margin: 0 !important; }
     }
   </style>
 </head>
 <body>
-  <div class="ibd-view-root" style="${compiled.cssVarsStyle}; --ibd-scale: 0.9;">
-    <div class="ibd-toolbar">
-      <div class="ibd-toolbar-group">
-        <span class="ibd-toolbar-title">${escapeHtml(title)}</span>
+  <div class="ro-view-root" style="${compiled.cssVarsStyle}; --ro-scale: 0.9;">
+    <div class="ro-toolbar">
+      <div class="ro-toolbar-group">
+        <span class="ro-toolbar-title">${escapeHtml(title)}</span>
       </div>
-      <div class="ibd-toolbar-group">
-        <button class="ibd-btn is-active" id="btn-scroll">画册连读</button>
-        <button class="ibd-btn" id="btn-present">单页演示 (←/→)</button>
-        <button class="ibd-btn" onclick="window.print()">打印 / 导出 PDF</button>
+      <div class="ro-toolbar-group">
+        <button class="ro-btn is-active" id="btn-scroll">连读视图</button>
+        <button class="ro-btn" id="btn-present">单页翻阅 (←/→)</button>
+        <button class="ro-btn" onclick="window.print()">打印 / 导出 PDF</button>
       </div>
     </div>
-    <div class="ibd-stage" id="stage">
+    <div class="ro-stage" id="stage">
       ${shells}
     </div>
   </div>
   <script>
     const CHARTS = ${chartsJson};
-    const root = document.querySelector(".ibd-view-root");
+    const root = document.querySelector(".ro-view-root");
     const stage = document.getElementById("stage");
-    const shells = [...document.querySelectorAll(".ibd-slide-shell")];
+    const shells = [...document.querySelectorAll(".ro-page-shell")];
     let present = false;
     let cur = 0;
 
@@ -79,10 +79,10 @@ export function buildStandaloneHtml(
       const s = present
         ? Math.min((w - 32) / 1280, (h - 24) / 720)
         : Math.min(1.0, Math.max(0.4, (w - 48) / 1280));
-      root.style.setProperty("--ibd-scale", s.toFixed(4));
+      root.style.setProperty("--ro-scale", s.toFixed(4));
     }
 
-    function setSlide(idx) {
+    function setPage(idx) {
       cur = Math.max(0, Math.min(shells.length - 1, idx));
       shells.forEach((el, i) => el.classList.toggle("is-current", i === cur));
     }
@@ -99,13 +99,13 @@ export function buildStandaloneHtml(
       stage.classList.add("is-present");
       document.getElementById("btn-present").classList.add("is-active");
       document.getElementById("btn-scroll").classList.remove("is-active");
-      setSlide(cur);
+      setPage(cur);
       updateScale();
     };
     window.addEventListener("keydown", (e) => {
       if (!present) return;
-      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); setSlide(cur + 1); }
-      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); setSlide(cur - 1); }
+      if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); setPage(cur + 1); }
+      if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); setPage(cur - 1); }
       if (e.key === "Escape") document.getElementById("btn-scroll").click();
     });
     window.addEventListener("resize", updateScale);

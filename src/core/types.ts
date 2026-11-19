@@ -58,11 +58,11 @@ export interface LayoutSpec {
   name: string;
   description: string;
   slots: number;
-  /** CSS class applied to `.ibd-workspace` */
+  /** CSS class applied to `.ro-workspace` */
   cssClass: string;
   /** Default slot dimensions (assuming standard header + optional takeaway) */
   slotDims: SlotDimension[];
-  /** Whether this layout hides standard content slide header/footer chrome (e.g. `cover`) */
+  /** Whether this layout hides standard content page header/footer chrome (e.g. `cover`) */
   chromeless?: boolean;
 }
 
@@ -70,7 +70,7 @@ export interface RenderContext {
   theme: ThemeSpec;
   slotDim: SlotDimension;
   hasTakeaway: boolean;
-  slideIndex: number;
+  pageIndex: number;
   slotIndex: number;
 }
 
@@ -129,7 +129,7 @@ export interface TakeawaySpec {
   text: string;
 }
 
-export interface SlideAST {
+export interface PageAST {
   index: number;
   label: string;
   startLine: number;
@@ -142,18 +142,17 @@ export interface SlideAST {
   takeaway?: TakeawaySpec;
   sourceLeft?: string;
   sourceRight?: string;
-  notes?: string;
   /** `@name:` lines that are not part of the DSL; reported by the validator and not rendered. */
   unknownDirectives?: { name: string; line: number }[];
   slots: SlotItem[][];
 }
 
-export interface DeckAST {
+export interface ReadoutAST {
   frontmatter: Record<string, any>;
-  isDeck: boolean;
+  isReadout: boolean;
   themeId: string;
   aspect: string;
-  slides: SlideAST[];
+  pages: PageAST[];
 }
 
 export interface Diagnostic {

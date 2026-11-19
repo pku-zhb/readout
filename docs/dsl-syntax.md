@@ -1,32 +1,32 @@
-# IB Deck — DSL Reference
+# Readout — DSL Reference
 
-This is the complete syntax of an ib-deck deck. Only the forms written here are supported. (The parser still tolerates a few legacy aliases; do not use them.) Part 1 covers file structure, directives, and Markdown. Part 2, generated from the plugin's registries, lists every theme, layout, block, and chart with all accepted keys.
+This is the complete syntax of a Readout note. Only the forms written here are supported. Part 1 covers file structure, directives, and Markdown. Part 2, generated from the plugin's registries, lists every theme, layout, block, and chart with all accepted keys.
 
 # Part 1 — Syntax
 
 ## 1. Canvas
 
-Every slide is a fixed 1280×720 canvas. A content slide has, top to bottom: a header (tracker line, title, subtitle), the layout workspace with its slots, an optional takeaway strip, and a footer (source on the left, note and page number on the right). Chromeless layouts (`cover`) drop header, takeaway, and footer.
+Every page is a fixed 1280×720 canvas. A content page has, top to bottom: a header (tracker line, title, subtitle), the layout workspace with its slots, an optional takeaway strip, and a footer (source on the left, note and page number on the right). Chromeless layouts (`cover`) drop header, takeaway, and footer.
 
 ## 2. File Structure
 
 ```markdown
 ---
-deck: true
+readout: true
 theme: gs-light
 ---
 
-<slide 1>
+<page 1>
 
 ---
 
-<slide 2>
+<page 2>
 ```
 
-- Frontmatter `deck: true` is required. `theme:` is optional (default `gs-light`; see Part 2 and custom themes in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are ignored by the plugin.
-- Slides are separated by a line containing only `---` outside fenced code blocks. `---` therefore cannot be a horizontal rule inside a slide; use `***`.
+- Frontmatter `readout: true` is required. `theme:` is optional (default `gs-light`; see Part 2 and custom themes in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are ignored by the plugin.
+- Pages are separated by a line containing only `---` outside fenced code blocks. `---` therefore cannot be a horizontal rule inside a page; use `***`.
 
-## 3. Slide Structure
+## 3. Page Structure
 
 ```markdown
 @layout: split-56-44
@@ -34,7 +34,7 @@ theme: gs-light
 @takeaway[neg]: One-line implication.
 @source: Company filings | Note on the right
 
-## Slide title
+## Page conclusion title
 
 <slot 1>
 
@@ -45,11 +45,11 @@ theme: gs-light
 
 ### 3.1 Directives
 
-A directive is a whole line `@name: value` outside fenced blocks, conventionally at the top of the slide. Values accept inline Markdown (section 5).
+A directive is a whole line `@name: value` outside fenced blocks, conventionally at the top of the page. Values accept inline Markdown (section 5).
 
 | Directive | Effect |
 | :--- | :--- |
-| `@layout: <id>` | Layout of this slide (Part 2). See 3.4 for the default when omitted |
+| `@layout: <id>` | Layout of this page (Part 2). See 3.4 for the default when omitted |
 | `@tracker: <left> \| <right>` | Small line above the title; text after `\|` is right-aligned. Right part optional |
 | `@subtitle: <text>` | Line under the title |
 | `@takeaway: <text>` | Takeaway strip above the footer, neutral tone |
@@ -64,7 +64,7 @@ Any other `@name:` line is an error (`UNKNOWN_DIRECTIVE`) and is not rendered.
 
 ### 3.2 Title
 
-The first `## ` line that appears before any slot content becomes the slide title (rendered in the header). Later `##` lines render as headings inside their slot.
+The first `## ` line that appears before any slot content becomes the page title (rendered in the header). Later `##` lines render as headings inside their slot.
 
 ### 3.3 Slots
 
@@ -72,11 +72,7 @@ A line containing only `+++` (outside fenced blocks) starts the next slot. Slots
 
 ### 3.4 Default layout
 
-When `@layout` is omitted: a slide containing `block:cover` → `cover`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `pillars-3`, 4 → `pillars-4`, more → `single`.
-
-### 3.5 Speaker notes
-
-A line `note:` starts speaker notes that run to the end of the slide. Notes are stored but not rendered.
+When `@layout` is omitted: a page containing `block:cover` → `cover`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `pillars-3`, 4 → `pillars-4`, more → `single`.
 
 ## 4. Fenced Components
 
@@ -92,7 +88,7 @@ A line `note:` starts speaker notes that run to the end of the slide. Notes are 
 
 - `block:` renders HTML components; `chart:` renders Plotly charts sized to the slot automatically. Both are listed in Part 2 with every accepted key.
 - The body must be a YAML mapping. Keys not listed in Part 2 are errors (`UNKNOWN_FIELD`); wrong kinds are errors (`FIELD_TYPE`).
-- Other fenced code blocks (```` ```python ````, ```` ```mermaid ````, …) are not supported inside decks.
+- Other fenced code blocks (```` ```python ````, ```` ```mermaid ````, …) are not supported inside Readouts.
 
 ### 4.1 YAML rules
 
@@ -139,7 +135,7 @@ Not supported: nested lists, images and embeds, callouts, footnotes, task lists,
 
 ````markdown
 ---
-deck: true
+readout: true
 theme: gs-light
 ---
 
@@ -148,7 +144,7 @@ theme: gs-light
 ```block:cover
 kicker: SECTOR NOTE
 date: "2026-11-19"
-title: Example Deck
+title: Example Readout
 subtitle: One-line scope
 kpis:
   - [+38%, FY27E revenue growth, pos]

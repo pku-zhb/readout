@@ -154,7 +154,7 @@ export function registerBuiltinThemes(): void {
 }
 
 /** Vault folder (relative to the vault root) scanned for custom theme JSON packs. */
-export const CUSTOM_THEMES_DIR = "05 Obsidian/slides/themes";
+export const CUSTOM_THEMES_DIR = "05 Obsidian/readout/themes";
 
 /**
  * Register a custom theme pack. Missing keys fall back to `gs-light`.
@@ -178,32 +178,32 @@ export function registerCustomTheme(parsed: any): string {
 export function themeToCssVars(theme: ThemeSpec): Record<string, string> {
   const t = theme.tokens;
   return {
-    "--ibd-canvas": t.canvas,
-    "--ibd-surface": t.surface,
-    "--ibd-subtle": t.subtle,
-    "--ibd-tint": t.tint,
-    "--ibd-cover-bg": t.coverBg,
-    "--ibd-cover-text": t.coverText,
-    "--ibd-cover-sub": t.coverSub,
-    "--ibd-cover-accent": t.coverAccent,
-    "--ibd-primary": t.primary,
-    "--ibd-secondary": t.secondary,
-    "--ibd-sky": t.sky,
-    "--ibd-ink": t.ink,
-    "--ibd-body": t.body,
-    "--ibd-muted": t.muted,
-    "--ibd-rule": t.rule,
-    "--ibd-hairline": t.hairline,
-    "--ibd-pos": t.pos,
-    "--ibd-pos-bg": t.posBg,
-    "--ibd-pos-border": t.posBorder,
-    "--ibd-neg": t.neg,
-    "--ibd-neg-bg": t.negBg,
-    "--ibd-neg-border": t.negBorder,
-    "--ibd-warn": t.warn,
-    "--ibd-warn-bg": t.warnBg,
-    "--ibd-warn-border": t.warnBorder,
-    "--ibd-font-sans": t.fontSans,
-    "--ibd-font-mono": t.fontMono,
+    "--ro-canvas": t.canvas,
+    "--ro-surface": t.surface,
+    "--ro-subtle": t.subtle,
+    "--ro-tint": t.tint,
+    "--ro-cover-bg": t.coverBg,
+    "--ro-cover-text": t.coverText,
+    "--ro-cover-sub": t.coverSub,
+    "--ro-cover-accent": t.coverAccent,
+    "--ro-primary": t.primary,
+    "--ro-secondary": t.secondary,
+    "--ro-sky": t.sky,
+    "--ro-ink": t.ink,
+    "--ro-body": t.body,
+    "--ro-muted": t.muted,
+    "--ro-rule": t.rule,
+    "--ro-hairline": t.hairline,
+    "--ro-pos": t.pos,
+    "--ro-pos-bg": t.posBg,
+    "--ro-pos-border": t.posBorder,
+    "--ro-neg": t.neg,
+    "--ro-neg-bg": t.negBg,
+    "--ro-neg-border": t.negBorder,
+    "--ro-warn": t.warn,
+    "--ro-warn-bg": t.warnBg,
+    "--ro-warn-border": t.warnBorder,
+    "--ro-font-sans": t.fontSans,
+    "--ro-font-mono": t.fontMono,
   };
 }

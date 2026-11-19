@@ -58,6 +58,3 @@ export function renderComponentReference(): string {
 
   return out.join("\n").trimEnd() + "\n";
 }
-
-/** Back-compat alias used by `doctor --catalog` and the plugin API. */
-export const exportCatalogMarkdown = renderComponentReference;

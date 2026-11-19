@@ -4,7 +4,7 @@ import { PLOTLY_VERSION } from "../core/build-info";
 /** Shipped next to main.js by the build; never fetched from the network. */
 export const PLOTLY_FILE = "plotly.min.js";
 
-const GLOBAL_KEY = `__ibDeckPlotly_${PLOTLY_VERSION.replace(/\./g, "_")}`;
+const GLOBAL_KEY = `__readoutPlotly_${PLOTLY_VERSION.replace(/\./g, "_")}`;
 
 let sourceCache: string | null = null;
 let loading: Promise<any> | null = null;
@@ -37,7 +37,7 @@ export function ensurePlotly(plugin: Plugin): Promise<any> {
       const hadPrev = Object.prototype.hasOwnProperty.call(win, "Plotly");
       const prev = win.Plotly;
       const script = document.createElement("script");
-      script.textContent = `${src}\n//# sourceURL=ib-deck/${PLOTLY_FILE}`;
+      script.textContent = `${src}\n//# sourceURL=readout/${PLOTLY_FILE}`;
       document.head.appendChild(script);
       const loaded = win.Plotly;
       script.remove();

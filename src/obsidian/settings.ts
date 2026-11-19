@@ -1,14 +1,14 @@
 import { normalizePath, PluginSettingTab, Setting } from "obsidian";
-import type IBDeckPlugin from "../main";
+import type ReadoutPlugin from "../main";
 
-export interface IBDeckSettings {
+export interface ReadoutSettings {
   /** Vault-relative folder for "导出 HTML". Empty string means the vault root. */
   exportFolder: string;
   /** Inline the bundled Plotly into exported HTML (offline, ~4.6 MB) instead of the CDN tag. */
   embedPlotlyInExport: boolean;
 }
 
-export const DEFAULT_SETTINGS: IBDeckSettings = {
+export const DEFAULT_SETTINGS: ReadoutSettings = {
   exportFolder: "export",
   embedPlotlyInExport: false,
 };
@@ -19,10 +19,10 @@ export function normalizeExportFolder(raw: string): string {
   return trimmed ? normalizePath(trimmed) : "";
 }
 
-export class IBDeckSettingTab extends PluginSettingTab {
-  plugin: IBDeckPlugin;
+export class ReadoutSettingTab extends PluginSettingTab {
+  plugin: ReadoutPlugin;
 
-  constructor(plugin: IBDeckPlugin) {
+  constructor(plugin: ReadoutPlugin) {
     super(plugin.app, plugin);
     this.plugin = plugin;
   }

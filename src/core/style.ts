@@ -1,12 +1,12 @@
 import { LayoutRegistry } from "./registries";
-import type { DeckAST, Diagnostic } from "./types";
+import type { Diagnostic, ReadoutAST } from "./types";
 
 /**
  * Writing-style preferences. Not part of the DSL contract: they come from the user's
- * authoring guide (`authoring/lint.json` in the obsidian-slides skill) and only produce WARNs.
+ * authoring guide (`authoring/lint.json` in the readout skill) and only produce WARNs.
  */
 export interface StyleRules {
-  /** Content slides (non-chromeless layouts) must have a `## ` title. */
+  /** Content pages (non-chromeless layouts) must have a `## ` title. */
   requireActionTitle?: boolean;
   /** Max width of one Markdown bullet; CJK chars count 1, other chars 0.55. */
   maxBulletWidth?: number;
@@ -22,7 +22,7 @@ export function textWidth(s: string): number {
   return w;
 }
 
-export function lintStyle(deck: DeckAST, rules: StyleRules): Diagnostic[] {
+export function lintStyle(readout: ReadoutAST, rules: StyleRules): Diagnostic[] {
   const diags: Diagnostic[] = [];
   const banned = (rules.bannedPhrases || []).filter(Boolean);
 
@@ -41,24 +41,24 @@ export function lintStyle(deck: DeckAST, rules: StyleRules): Diagnostic[] {
     }
   };
 
-  for (const sl of deck.slides) {
-    const layout = LayoutRegistry.get(sl.layoutId);
-    if (rules.requireActionTitle && layout && !layout.chromeless && !sl.title) {
+  for (const page of readout.pages) {
+    const layout = LayoutRegistry.get(page.layoutId);
+    if (rules.requireActionTitle && layout && !layout.chromeless && !page.title) {
       diags.push({
         severity: "WARN",
         code: "STYLE_MISSING_TITLE",
-        location: `${sl.label} (L${sl.startLine})`,
-        message: "Content slide has no `## ` title.",
-        fix: "Add a `## ` line stating the slide's conclusion.",
+        location: `${page.label} (L${page.startLine})`,
+        message: "Content page has no `## ` title.",
+        fix: "Add a `## ` line stating the page's conclusion.",
       });
     }
-    scanBanned(sl.title, `${sl.label} title`);
-    scanBanned(sl.subtitle, `${sl.label} subtitle`);
-    scanBanned(sl.takeaway?.text, `${sl.label} @takeaway`);
+    scanBanned(page.title, `${page.label} title`);
+    scanBanned(page.subtitle, `${page.label} subtitle`);
+    scanBanned(page.takeaway?.text, `${page.label} @takeaway`);
 
-    sl.slots.forEach((items, sIdx) => {
+    page.slots.forEach((items, sIdx) => {
       for (const it of items) {
-        const loc = `${sl.label} S${sIdx + 1} (L${it.line})`;
+        const loc = `${page.label} S${sIdx + 1} (L${it.line})`;
         if (it.kind === "markdown") {
           scanBanned(it.raw, loc);
           if (rules.maxBulletWidth) {

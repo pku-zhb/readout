@@ -1,32 +1,32 @@
 #!/usr/bin/env bun
 /**
- * IB Deck Doctor — validates an ib-deck Markdown deck.
+ * Readout Doctor — validates a Readout Markdown note.
  *
  *   1. Syntax (strict DSL contract): frontmatter, directives, layouts, block/chart schemas.
  *   2. Style (optional preferences): rules from `authoring/lint.json` next to the deployed skill.
- *   3. Live layout: renders the deck inside the running Obsidian (bundled Plotly from the
- *      ib-deck plugin) and checks slide overflow plus chart label/legend collisions.
+ *   3. Live layout: renders the Readout inside the running Obsidian (bundled Plotly from the
+ *      readout plugin) and checks page overflow plus chart label/legend collisions.
  *
  * A live check that cannot run is an ERROR unless `--static-only` is passed explicitly.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
-import { compileDeck } from "../src/core/compiler";
-import { measureSlides, overflowDiagnostics, type SlideMeasure } from "../src/core/limits";
-import { ensureBuiltinsRegistered, parseDeck } from "../src/core/parser";
+import { compileReadout } from "../src/core/compiler";
+import { measurePages, overflowDiagnostics, type PageMeasure } from "../src/core/limits";
+import { ensureBuiltinsRegistered, parseReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
 import { lintStyle, STYLE_RULE_KEYS, type StyleRules } from "../src/core/style";
 import { CUSTOM_THEMES_DIR, registerCustomTheme } from "../src/core/themes";
 import type { Diagnostic } from "../src/core/types";
 
-const USAGE = `Usage: doctor <deck.md> [options]
+const USAGE = `Usage: doctor <readout.md> [options]
 
 Options:
   --static-only        Skip the live Obsidian layout check (reported as SKIPPED, not an error)
-  --screenshots <dir>  Also export 1280x720 PNGs of every slide to <dir>
+  --screenshots <dir>  Also export 1280x720 PNGs of every page to <dir>
   --style <file>       Style rules JSON (default: <skill>/authoring/lint.json if present)
   --no-style           Disable style rules
   --vault <name>       Obsidian vault name (default: folder that contains .obsidian)
@@ -47,7 +47,7 @@ if (args.includes("--version")) {
   console.log(BUILD_ID);
   process.exit(0);
 }
-if (args.includes("--reference") || args.includes("--catalog")) {
+if (args.includes("--reference")) {
   console.log(renderComponentReference());
   process.exit(0);
 }
@@ -67,9 +67,9 @@ if (positional.length !== 1) {
   console.error(USAGE);
   process.exit(2);
 }
-const deckPath = resolve(positional[0]);
-if (!existsSync(deckPath)) {
-  console.error(`ERROR: File not found: ${deckPath}`);
+const readoutPath = resolve(positional[0]);
+if (!existsSync(readoutPath)) {
+  console.error(`ERROR: File not found: ${readoutPath}`);
   process.exit(2);
 }
 
@@ -84,7 +84,7 @@ function findVaultRoot(start: string): string | null {
 }
 
 const diagnostics: Diagnostic[] = [];
-const vaultRoot = findVaultRoot(deckPath);
+const vaultRoot = findVaultRoot(readoutPath);
 const vaultName = flagValue("--vault") || (vaultRoot ? basename(vaultRoot) : null);
 
 // Custom vault themes, same source as the plugin
@@ -144,15 +144,15 @@ if (!args.includes("--no-style")) {
   }
 }
 
-const raw = readFileSync(deckPath, "utf8");
-const ast = parseDeck(raw);
-const compiled = compileDeck(ast);
+const raw = readFileSync(readoutPath, "utf8");
+const ast = parseReadout(raw);
+const compiled = compileReadout(ast);
 diagnostics.push(...compiled.diagnostics);
 if (styleRules) diagnostics.push(...lintStyle(ast, styleRules));
 
 type LiveStatus = { state: "passed" | "skipped" | "failed"; reason?: string };
 let live: LiveStatus = { state: "skipped", reason: "--static-only" };
-let liveSlides: SlideMeasure[] = [];
+let livePages: PageMeasure[] = [];
 let pluginBuild: string | null = null;
 let shotCount = 0;
 
@@ -168,7 +168,7 @@ function obsidianRunning(): boolean {
 function buildEvalScript(): string {
   const charts = compiled.charts.map((c) => ({
     domId: c.domId,
-    slideLabel: c.slideLabel,
+    pageLabel: c.pageLabel,
     slotIndex: c.slotIndex,
     data: c.spec.data,
     layout: c.spec.layout,
@@ -176,18 +176,18 @@ function buildEvalScript(): string {
   }));
   // Plain JS evaluated inside Obsidian. Keep it free of backticks.
   return `(async () => {
-  const plugin = app.plugins.plugins["ib-deck"];
+  const plugin = app.plugins.plugins["readout"];
   if (!plugin || !plugin.api || typeof plugin.api.ensurePlotly !== "function") {
-    return JSON.stringify({ ok: false, reason: "ib-deck plugin is not enabled in this vault, or it is older than this Doctor" });
+    return JSON.stringify({ ok: false, reason: "readout plugin is not enabled in this vault, or it is older than this Doctor" });
   }
   let Plotly;
   try { Plotly = await plugin.api.ensurePlotly(); }
   catch (e) { return JSON.stringify({ ok: false, reason: "bundled Plotly failed to load: " + String(e && e.message || e) }); }
 
-  const measureSlides = ${measureSlides.toString()};
+  const measurePages = ${measurePages.toString()};
   const css = ${JSON.stringify(stylesCss)};
   const cssVars = ${JSON.stringify(compiled.cssVarsStyle)};
-  const slidesHtml = ${JSON.stringify(compiled.slidesHtml)};
+  const pagesHtml = ${JSON.stringify(compiled.pagesHtml)};
   const charts = ${JSON.stringify(charts)};
   const shotDir = ${JSON.stringify(screenshotsDir)};
 
@@ -197,9 +197,9 @@ function buildEvalScript(): string {
   st.textContent = css;
   host.appendChild(st);
   const root = document.createElement("div");
-  root.className = "ibd-view-root ibd-doctor-probe";
-  root.setAttribute("style", cssVars + "; --ibd-scale: 1;");
-  root.innerHTML = slidesHtml.map(function (h) { return '<div class="ibd-slide-shell" style="width:1280px;height:auto;">' + h + "</div>"; }).join("\\n");
+  root.className = "ro-view-root ro-doctor-probe";
+  root.setAttribute("style", cssVars + "; --ro-scale: 1;");
+  root.innerHTML = pagesHtml.map(function (h) { return '<div class="ro-page-shell" style="width:1280px;height:auto;">' + h + "</div>"; }).join("\\n");
   host.appendChild(root);
   document.body.appendChild(host);
 
@@ -246,9 +246,9 @@ function buildEvalScript(): string {
       }
       const tiltedTicks = Array.from(el.querySelectorAll(".xtick text, .ytick text")).filter(function (t) { return (t.getAttribute("transform") || "").indexOf("rotate") >= 0; }).length;
       const deformedBars = Array.from(el.querySelectorAll("g.bartext")).filter(function (t) { const tr = t.getAttribute("transform") || ""; return tr.indexOf("rotate") >= 0 || /scale\\(0\\.[0-7]/.test(tr); }).length;
-      chartResults.push({ slideLabel: ch.slideLabel, slotIndex: ch.slotIndex, err: err, legOverlaps: legOverlaps, legPlotOverlap: legPlotOverlap, dataOverlaps: dataOverlaps, edgeClips: edgeClips.slice(0, 4), tiltedTicks: tiltedTicks, deformedBars: deformedBars });
+      chartResults.push({ pageLabel: ch.pageLabel, slotIndex: ch.slotIndex, err: err, legOverlaps: legOverlaps, legPlotOverlap: legPlotOverlap, dataOverlaps: dataOverlaps, edgeClips: edgeClips.slice(0, 4), tiltedTicks: tiltedTicks, deformedBars: deformedBars });
     }
-    var slides = measureSlides(root);
+    var pages = measurePages(root);
   } finally {
     host.remove();
   }
@@ -264,7 +264,7 @@ function buildEvalScript(): string {
       if (!remote) { try { remote = require("electron").remote; } catch (e) {} }
       if (!remote || !remote.BrowserWindow) throw new Error("Electron remote BrowserWindow is not available in this Obsidian build");
       const plotlyFile = path.join(app.vault.adapter.basePath, plugin.api.plotlyPath());
-      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'><script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ibd-slide-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ibd-slide-shell.is-current{display:block;}.ibd-slide{transform:none !important;}</style></head><body><div class='ibd-view-root' style='" + cssVars + ";--ibd-scale:1;'>" + slidesHtml.map(function (h, i) { return "<div class='ibd-slide-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await Plotly.newPlot(e,c.data,c.layout,c.config);}window.__ready=true;};<\\/script></body></html>";
+      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'><script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + pagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await Plotly.newPlot(e,c.data,c.layout,c.config);}window.__ready=true;};<\\/script></body></html>";
       fs.mkdirSync(shotDir, { recursive: true });
       const tmpHtml = path.join(shotDir, "__render.html");
       fs.writeFileSync(tmpHtml, page);
@@ -275,8 +275,8 @@ function buildEvalScript(): string {
           if (await win.webContents.executeJavaScript("window.__ready === true")) break;
           await new Promise(function (r) { setTimeout(r, 100); });
         }
-        for (let i = 0; i < slidesHtml.length; i++) {
-          await win.webContents.executeJavaScript("document.querySelectorAll('.ibd-slide-shell').forEach(function(e,k){e.classList.toggle('is-current',k===" + i + ");});window.dispatchEvent(new Event('resize'));");
+        for (let i = 0; i < pagesHtml.length; i++) {
+          await win.webContents.executeJavaScript("document.querySelectorAll('.ro-page-shell').forEach(function(e,k){e.classList.toggle('is-current',k===" + i + ");});window.dispatchEvent(new Event('resize'));");
           await new Promise(function (r) { setTimeout(r, 250); });
           const img = await win.webContents.capturePage();
           fs.writeFileSync(path.join(shotDir, "P" + String(i + 1).padStart(2, "0") + ".png"), img.toPNG());
@@ -291,12 +291,12 @@ function buildEvalScript(): string {
     }
   }
 
-  return JSON.stringify({ ok: true, pluginBuild: plugin.api.buildId || null, slides: slides, chartResults: chartResults, shotError: shotError, shotCount: shotCount });
+  return JSON.stringify({ ok: true, pluginBuild: plugin.api.buildId || null, pages: pages, chartResults: chartResults, shotError: shotError, shotCount: shotCount });
 })()`;
 }
 
 function chartDiagnostics(c: any): Diagnostic[] {
-  const loc = `${c.slideLabel} S${c.slotIndex}`;
+  const loc = `${c.pageLabel} S${c.slotIndex}`;
   const out: Diagnostic[] = [];
   const err = (code: string, message: string, fix: string) => out.push({ severity: "ERROR", code, location: loc, message, fix });
   if (c.err) err("PLOTLY_ERR", c.err, "Fix chart data.");
@@ -322,7 +322,7 @@ if (!staticOnly) {
   if (!obsidianRunning()) {
     live = { state: "failed", reason: "Obsidian is not running" };
   } else if (!vaultName) {
-    live = { state: "failed", reason: "deck is not inside an Obsidian vault; pass --vault <name>" };
+    live = { state: "failed", reason: "file is not inside an Obsidian vault; pass --vault <name>" };
   } else {
     try {
       const timeoutSec = screenshotsDir ? 120 : 45;
@@ -340,9 +340,9 @@ if (!staticOnly) {
       } else {
         live = { state: "passed" };
         pluginBuild = report.pluginBuild;
-        liveSlides = report.slides || [];
+        livePages = report.pages || [];
         shotCount = report.shotCount || 0;
-        diagnostics.push(...overflowDiagnostics(liveSlides));
+        diagnostics.push(...overflowDiagnostics(livePages));
         for (const c of report.chartResults || []) diagnostics.push(...chartDiagnostics(c));
         if (screenshotsDir && report.shotError) {
           diagnostics.push({
@@ -359,7 +359,7 @@ if (!staticOnly) {
             code: "BUILD_MISMATCH",
             location: "Doctor",
             message: `Doctor ${BUILD_ID} differs from the installed plugin ${pluginBuild}; results may not match what Obsidian shows.`,
-            fix: "Redeploy ib-deck so the plugin and the skill come from the same commit.",
+            fix: "Redeploy readout so the plugin and the skill come from the same commit.",
           });
         }
       }
@@ -375,7 +375,7 @@ if (!staticOnly) {
       code: "LIVE_DOM_UNAVAILABLE",
       location: "Doctor",
       message: `Live layout check did not run: ${live.reason}.`,
-      fix: "Open Obsidian with the ib-deck plugin enabled and rerun, or pass --static-only to accept a static-only check explicitly.",
+      fix: "Open Obsidian with the readout plugin enabled and rerun, or pass --static-only to accept a static-only check explicitly.",
     });
   }
 }
@@ -388,17 +388,17 @@ if (jsonMode) {
   console.log(
     JSON.stringify(
       {
-        file: deckPath,
+        file: readoutPath,
         doctorBuild: BUILD_ID,
         pluginBuild,
-        slides: ast.slides.length,
+        pages: ast.pages.length,
         theme: compiled.theme.id,
         style: stylePath,
         live,
         errors: errors.length,
         warnings: warns.length,
         diagnostics,
-        slideHeights: liveSlides,
+        pageHeights: livePages,
         screenshots: screenshotsDir ? { dir: screenshotsDir, count: shotCount } : null,
       },
       null,
@@ -410,11 +410,11 @@ if (jsonMode) {
 
 const liveText =
   live.state === "passed" ? "YES" : live.state === "skipped" ? `SKIPPED (${live.reason})` : `FAILED (${live.reason})`;
-console.log(`=== IB Deck Doctor: ${basename(deckPath)} ===`);
-console.log(`Doctor ${BUILD_ID} | Plugin ${pluginBuild ?? "n/a"} | Slides ${ast.slides.length} | Theme ${compiled.theme.id}`);
+console.log(`=== Readout Doctor: ${basename(readoutPath)} ===`);
+console.log(`Doctor ${BUILD_ID} | Plugin ${pluginBuild ?? "n/a"} | Pages ${ast.pages.length} | Theme ${compiled.theme.id}`);
 console.log(`Style rules: ${stylePath ?? "none"} | Live layout: ${liveText}`);
-if (liveSlides.length) {
-  console.log(`Heights (max 720px): ${liveSlides.map((s) => `${s.label}:${s.heightPx}px`).join(", ")}`);
+if (livePages.length) {
+  console.log(`Heights (max 720px): ${livePages.map((p) => `${p.label}:${p.heightPx}px`).join(", ")}`);
 }
 if (screenshotsDir && live.state === "passed") console.log(`Screenshots: ${shotCount} PNG(s) in ${screenshotsDir}`);
 console.log(`Errors: ${errors.length} | Warnings: ${warns.length}`);

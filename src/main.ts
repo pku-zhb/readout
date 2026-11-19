@@ -1,22 +1,22 @@
 import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
-import { compileDeck } from "./core/compiler";
-import { ensureBuiltinsRegistered, parseDeck, validateDeck } from "./core/parser";
+import { compileReadout } from "./core/compiler";
+import { ensureBuiltinsRegistered, parseReadout, validateReadout } from "./core/parser";
 import { BUILD_ID, PLOTLY_VERSION } from "./core/build-info";
-import { measureSlides } from "./core/limits";
+import { measurePages } from "./core/limits";
 import { renderComponentReference } from "./core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
 import { CUSTOM_THEMES_DIR, registerCustomTheme } from "./core/themes";
 import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
-import { DEFAULT_SETTINGS, type IBDeckSettings, IBDeckSettingTab, normalizeExportFolder } from "./obsidian/settings";
-import { IBDeckView, VIEW_TYPE_IB_DECK } from "./obsidian/view";
+import { DEFAULT_SETTINGS, type ReadoutSettings, ReadoutSettingTab, normalizeExportFolder } from "./obsidian/settings";
+import { ReadoutView, VIEW_TYPE_READOUT } from "./obsidian/view";
 
-export default class IBDeckPlugin extends Plugin {
-  settings: IBDeckSettings = { ...DEFAULT_SETTINGS };
-  /** Tracks leaves where the user explicitly clicked "Edit Markdown" so we don't force-reopen IBDeckView */
+export default class ReadoutPlugin extends Plugin {
+  settings: ReadoutSettings = { ...DEFAULT_SETTINGS };
+  /** Tracks leaves where the user explicitly switched to Markdown so we don't force-reopen ReadoutView */
   private markdownOverrideLeaves = new WeakMap<WorkspaceLeaf, string>();
   private decoratedMarkdownViews = new WeakSet<MarkdownView>();
 
-  /** Public API, also used by the CLI Doctor's live probe via `app.plugins.plugins["ib-deck"].api`. */
+  /** Public API, also used by the CLI Doctor's live probe via `app.plugins.plugins["readout"].api`. */
   public api = {
     buildId: BUILD_ID,
     plotlyVersion: PLOTLY_VERSION,
@@ -24,12 +24,11 @@ export default class IBDeckPlugin extends Plugin {
     LayoutRegistry,
     BlockRegistry,
     ChartRegistry,
-    parseDeck,
-    compileDeck,
-    validateDeck,
-    measureSlides,
+    parseReadout,
+    compileReadout,
+    validateReadout,
+    measurePages,
     renderComponentReference,
-    exportCatalogMarkdown: renderComponentReference,
     ensurePlotly: () => ensurePlotly(this),
     plotlyPath: () => plotlyPath(this),
   };
@@ -37,26 +36,26 @@ export default class IBDeckPlugin extends Plugin {
   async onload(): Promise<void> {
     ensureBuiltinsRegistered();
     await this.loadSettings();
-    this.addSettingTab(new IBDeckSettingTab(this));
+    this.addSettingTab(new ReadoutSettingTab(this));
     await this.loadCustomVaultThemes();
 
-    this.registerView(VIEW_TYPE_IB_DECK, (leaf) => new IBDeckView(leaf, this));
+    this.registerView(VIEW_TYPE_READOUT, (leaf) => new ReadoutView(leaf, this));
 
     this.addCommand({
-      id: "toggle-ib-deck-view",
-      name: "Toggle IB Deck Slide View / Markdown Editor",
+      id: "toggle-readout-view",
+      name: "Toggle Readout View / Markdown",
       callback: () => {
         const leaf = this.app.workspace.activeLeaf;
         if (!leaf) return;
-        if (leaf.view.getViewType() === VIEW_TYPE_IB_DECK) {
+        if (leaf.view.getViewType() === VIEW_TYPE_READOUT) {
           void this.switchLeafToMarkdown(leaf);
         } else if (leaf.view instanceof MarkdownView && leaf.view.file) {
-          void this.switchLeafToDeck(leaf, leaf.view.file);
+          void this.switchLeafToReadout(leaf, leaf.view.file);
         }
       },
     });
 
-    // Auto-open `deck: true` notes in IBDeckView when opened in a leaf
+    // Auto-open `readout: true` notes in ReadoutView when opened in a leaf
     this.registerEvent(
       this.app.workspace.on("file-open", (file) => {
         if (!file || file.extension !== "md") return;
@@ -78,48 +77,48 @@ export default class IBDeckPlugin extends Plugin {
       })
     );
 
-    // Expose global reference for CLI doctor inspection
-    (window as any).IBDeck = this.api;
+    // Expose global reference for CLI Doctor inspection
+    (window as any).Readout = this.api;
   }
 
   onunload(): void {
-    delete (window as any).IBDeck;
+    delete (window as any).Readout;
   }
 
-  private isDeckFile(file: TFile): boolean {
+  private isReadoutFile(file: TFile): boolean {
     const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    return Boolean(fm && (fm.deck === true || fm.slides === "ib-deck"));
+    return Boolean(fm && fm.readout === true);
   }
 
   private maybeAutoSwitchLeaf(leaf: WorkspaceLeaf, file: TFile): void {
-    if (leaf.view.getViewType() === VIEW_TYPE_IB_DECK) return;
-    if (!this.isDeckFile(file)) return;
+    if (leaf.view.getViewType() === VIEW_TYPE_READOUT) return;
+    if (!this.isReadoutFile(file)) return;
     if (this.markdownOverrideLeaves.get(leaf) === file.path) return;
-    void this.switchLeafToDeck(leaf, file);
+    void this.switchLeafToReadout(leaf, file);
   }
 
   private ensureMarkdownToggleAction(mv: MarkdownView): void {
     if (this.decoratedMarkdownViews.has(mv)) return;
     this.decoratedMarkdownViews.add(mv);
-    mv.addAction("presentation", "切换为 IB Deck 画册视图", () => {
+    mv.addAction("book-open", "切换为 Readout 视图", () => {
       if (mv.file) {
         this.markdownOverrideLeaves.delete(mv.leaf);
-        void this.switchLeafToDeck(mv.leaf, mv.file);
+        void this.switchLeafToReadout(mv.leaf, mv.file);
       }
     });
   }
 
-  async switchLeafToDeck(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
+  async switchLeafToReadout(leaf: WorkspaceLeaf, file: TFile): Promise<void> {
     this.markdownOverrideLeaves.delete(leaf);
     await leaf.setViewState({
-      type: VIEW_TYPE_IB_DECK,
+      type: VIEW_TYPE_READOUT,
       state: { file: file.path },
       active: true,
     });
   }
 
   async switchLeafToMarkdown(leaf: WorkspaceLeaf): Promise<void> {
-    const view = leaf.view as IBDeckView;
+    const view = leaf.view as ReadoutView;
     const filePath = view?.file?.path;
     if (!filePath) return;
     this.markdownOverrideLeaves.set(leaf, filePath);
@@ -156,7 +155,7 @@ export default class IBDeckPlugin extends Plugin {
       try {
         registerCustomTheme(JSON.parse(await this.app.vault.adapter.read(f)));
       } catch (e) {
-        console.warn(`[ib-deck] Skipped custom theme ${f}:`, e);
+        console.warn(`[readout] Skipped custom theme ${f}:`, e);
       }
     }
   }

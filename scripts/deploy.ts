@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 /**
- * Deploy a committed, pushed ib-deck commit:
+ * Deploy a committed, pushed readout commit:
  *   1. refuse dirty trees or unpushed HEAD
  *   2. build + test (bun run check)
- *   3. snapshot to ../../releases/ib-deck/<full-hash>/{plugin,skill}
- *   4. install the plugin into the vault and the Doctor + strict docs into the obsidian-slides skill
+ *   3. snapshot to ../../releases/readout/<full-hash>/{plugin,skill}
+ *   4. install the plugin into the vault and the Doctor + strict docs into the readout skill
  *   5. reload the plugin in Obsidian when it is running
  *
  * The skill's SKILL.md and authoring/ folder are user-owned and never touched.
- * Rollback: rerun with IBDECK_RELEASE=<hash> to reinstall an existing release snapshot.
+ * Rollback: rerun with READOUT_RELEASE=<hash> to reinstall an existing release snapshot.
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
@@ -16,11 +16,11 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
-const releasesRoot = resolve(root, "../../releases/ib-deck");
-const vaultRoot = process.env.IBDECK_VAULT || join(homedir(), "Harbor Drive");
-const vaultName = process.env.IBDECK_VAULT_NAME || "Harbor Drive";
-const pluginDir = join(vaultRoot, ".obsidian/plugins/ib-deck");
-const skillDir = process.env.IBDECK_SKILL_DIR || join(vaultRoot, "07 Codex/skills/obsidian-slides");
+const releasesRoot = resolve(root, "../../releases/readout");
+const vaultRoot = process.env.READOUT_VAULT || join(homedir(), "Harbor Drive");
+const vaultName = process.env.READOUT_VAULT_NAME || "Harbor Drive";
+const pluginDir = join(vaultRoot, ".obsidian/plugins/readout");
+const skillDir = process.env.READOUT_SKILL_DIR || join(vaultRoot, "07 Codex/skills/readout");
 
 const PLUGIN_FILES = ["main.js", "manifest.json", "styles.css", "plotly.min.js"];
 
@@ -40,7 +40,7 @@ function copyTree(src: string, dst: string): void {
   }
 }
 
-let hash = process.env.IBDECK_RELEASE;
+let hash = process.env.READOUT_RELEASE;
 if (!hash) {
   if (git("status", "--porcelain")) throw new Error("Working tree is dirty; commit first.");
   git("fetch", "--quiet");
@@ -72,9 +72,9 @@ console.log(`Skill Doctor + references installed: ${skillDir}`);
 
 try {
   execFileSync("pgrep", ["-x", "Obsidian"], { stdio: "ignore" });
-  execFileSync("obsidian-safe", ["plugin:reload", "id=ib-deck", `vault=${vaultName}`], { stdio: "inherit" });
+  execFileSync("obsidian-safe", ["plugin:reload", "id=readout", `vault=${vaultName}`], { stdio: "inherit" });
 } catch {
   console.log("Obsidian not running or reload failed; the plugin loads on next start.");
 }
 
-console.log(`Deployed ib-deck ${hash.slice(0, 12)}`);
+console.log(`Deployed readout ${hash.slice(0, 12)}`);

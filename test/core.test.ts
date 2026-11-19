@@ -1,16 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { compileDeck } from "../src/core/compiler";
-import { parseDeck, validateDeck } from "../src/core/parser";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { measureSlides } from "../src/core/limits";
-import { exportCatalogMarkdown } from "../src/core/reference";
+import { compileReadout } from "../src/core/compiler";
+import { measurePages } from "../src/core/limits";
+import { parseReadout, validateReadout } from "../src/core/parser";
+import { renderComponentReference } from "../src/core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
 import { lintStyle } from "../src/core/style";
 import { buildStandaloneHtml } from "../src/obsidian/exporter";
 
-const SAMPLE_DECK = `---
-deck: true
+const SAMPLE_READOUT = `---
+readout: true
 theme: gs-light
 Author: test@agy
 ---
@@ -20,8 +20,8 @@ Author: test@agy
 \`\`\`block:cover
 kicker: SECTOR DEEP DIVE
 date: 2026-11-19
-title: Global AI Compute & Memory Deck
-subtitle: Registry-driven pure-text presentation engine
+title: Global AI Compute & Memory Readout
+subtitle: Registry-driven pure-text reading interface
 kpis:
   - [-21.6%, 27E DRAM Deficit, neg]
   - [$14.5–15.8/GB, 26Q3 Realized ASP, pos]
@@ -98,9 +98,9 @@ rows:
 | [total] Total Revenue | $120B | $165B | <5% variance |
 `;
 
-describe("IB Deck Core Compiler & Registries", () => {
+describe("Readout Core Compiler & Registries", () => {
   test("registers built-in themes, layouts, blocks, and charts", () => {
-    parseDeck(SAMPLE_DECK);
+    parseReadout(SAMPLE_READOUT);
     expect(ThemeRegistry.ids()).toContain("gs-light");
     expect(ThemeRegistry.ids()).toContain("dark-boardroom");
     expect(LayoutRegistry.ids()).toContain("asym-flow");
@@ -111,34 +111,34 @@ describe("IB Deck Core Compiler & Registries", () => {
     expect(ChartRegistry.ids()).toContain("scenario-fan");
   });
 
-  test("parses and compiles pure-text deck with zero diagnostics and preserves $ currency", () => {
-    const ast = parseDeck(SAMPLE_DECK);
-    expect(ast.isDeck).toBe(true);
-    expect(ast.slides.length).toBe(3);
+  test("parses and compiles pure-text readout with zero diagnostics and preserves $ currency", () => {
+    const ast = parseReadout(SAMPLE_READOUT);
+    expect(ast.isReadout).toBe(true);
+    expect(ast.pages.length).toBe(3);
 
-    const compiled = compileDeck(ast);
+    const compiled = compileReadout(ast);
     expect(compiled.diagnostics).toEqual([]);
     expect(compiled.charts.length).toBe(2);
 
     // Ensure multiple `$` currency signs on P3 table are preserved literally without math corruption
-    expect(compiled.slidesHtml[2]).toContain("$14.5/GB");
-    expect(compiled.slidesHtml[2]).toContain("$18.2/GB");
-    expect(compiled.slidesHtml[2]).toContain("&lt;5% variance");
-    expect(compiled.slidesHtml[2]).toContain("ibd-pill is-pos");
-    expect(compiled.slidesHtml[0]).toContain("ibd-wikilink");
+    expect(compiled.pagesHtml[2]).toContain("$14.5/GB");
+    expect(compiled.pagesHtml[2]).toContain("$18.2/GB");
+    expect(compiled.pagesHtml[2]).toContain("&lt;5% variance");
+    expect(compiled.pagesHtml[2]).toContain("ro-pill is-pos");
+    expect(compiled.pagesHtml[0]).toContain("ro-wikilink");
   });
 
   test("switches chart palette automatically when theme changes to dark-boardroom", () => {
-    const ast = parseDeck(SAMPLE_DECK);
-    const light = compileDeck(ast, "gs-light");
-    const dark = compileDeck(ast, "dark-boardroom");
+    const ast = parseReadout(SAMPLE_READOUT);
+    const light = compileReadout(ast, "gs-light");
+    const dark = compileReadout(ast, "dark-boardroom");
     expect(light.charts[0].spec.layout.plot_bgcolor).toBe("#FFFFFF");
     expect(dark.charts[0].spec.layout.plot_bgcolor).toBe("#111C2E");
   });
 
   test("flags unknown identifiers and slot overflows accurately", () => {
     const bad = `---
-deck: true
+readout: true
 theme: nonexistent-theme
 ---
 @layout: single
@@ -152,39 +152,39 @@ foo: 1
 
 Extra slot content
 `;
-    const diags = validateDeck(parseDeck(bad));
+    const diags = validateReadout(parseReadout(bad));
     const codes = diags.map((d) => d.code);
     expect(codes).toContain("UNKNOWN_THEME");
     expect(codes).toContain("SLOT_COUNT_OVERFLOW");
     expect(codes).toContain("UNKNOWN_CHART");
   });
 
-  test("supports dynamic extension registration and catalog export", () => {
+  test("supports dynamic extension registration and reference export", () => {
     BlockRegistry.register({
       id: "custom-note",
       summary: "Custom test block",
       example: "text: hello",
       renderHtml: (d) => `<div class="custom">${d.text}</div>`,
     });
-    const catalog = exportCatalogMarkdown();
-    expect(catalog).toContain("block:custom-note");
+    const ref = renderComponentReference();
+    expect(ref).toContain("block:custom-note");
   });
 
   test("every registered example is valid against its own schema", () => {
     const wrap = (prefix: string, id: string, body: string) =>
-      `---\ndeck: true\n---\n@layout: single\n\n## Example\n\n\`\`\`${prefix}:${id}\n${body}\n\`\`\`\n`;
+      `---\nreadout: true\n---\n@layout: single\n\n## Example\n\n\`\`\`${prefix}:${id}\n${body}\n\`\`\`\n`;
     for (const b of BlockRegistry.list().filter((x) => x.fields)) {
-      const errs = validateDeck(parseDeck(wrap("block", b.id, b.example))).filter((d) => d.severity === "ERROR");
+      const errs = validateReadout(parseReadout(wrap("block", b.id, b.example))).filter((d) => d.severity === "ERROR");
       expect({ id: b.id, errs }).toEqual({ id: b.id, errs: [] });
     }
     for (const c of ChartRegistry.list().filter((x) => x.fields)) {
-      const errs = validateDeck(parseDeck(wrap("chart", c.id, c.example))).filter((d) => d.severity === "ERROR");
+      const errs = validateReadout(parseReadout(wrap("chart", c.id, c.example))).filter((d) => d.severity === "ERROR");
       expect({ id: c.id, errs }).toEqual({ id: c.id, errs: [] });
     }
   });
 
   test("every built-in block and chart declares a field schema", () => {
-    parseDeck(SAMPLE_DECK);
+    parseReadout(SAMPLE_READOUT);
     const missing = [...BlockRegistry.list(), ...ChartRegistry.list()]
       .filter((s) => s.id !== "custom-note" && !s.fields)
       .map((s) => s.id);
@@ -192,29 +192,29 @@ Extra slot content
   });
 
   test("flags unknown fields, wrong field kinds, and unknown directives", () => {
-    const bad = `---\ndeck: true\n---\n@layout: single\n@foo: bar\n\n## T\n\n\`\`\`block:kv\nrows: 3\ncolour: red\n\`\`\`\n`;
-    const codes = validateDeck(parseDeck(bad)).map((d) => d.code);
+    const bad = `---\nreadout: true\n---\n@layout: single\n@foo: bar\n\n## T\n\n\`\`\`block:kv\nrows: 3\ncolour: red\n\`\`\`\n`;
+    const codes = validateReadout(parseReadout(bad)).map((d) => d.code);
     expect(codes).toContain("UNKNOWN_DIRECTIVE");
     expect(codes).toContain("UNKNOWN_FIELD");
     expect(codes).toContain("FIELD_TYPE");
   });
 
   test("style rules are opt-in warnings, separate from syntax validation", () => {
-    const deck = parseDeck(`---\ndeck: true\n---\n@layout: single\n\n- 这是一条非常非常非常非常非常非常非常非常非常非常长的要点，用来测试宽度限制是否生效\n`);
-    expect(validateDeck(deck).map((d) => d.code)).toEqual([]);
-    const codes = lintStyle(deck, { requireActionTitle: true, maxBulletWidth: 20, bannedPhrases: ["测试"] }).map((d) => d.code);
+    const readout = parseReadout(`---\nreadout: true\n---\n@layout: single\n\n- 这是一条非常非常非常非常非常非常非常非常非常非常长的要点，用来测试宽度限制是否生效\n`);
+    expect(validateReadout(readout).map((d) => d.code)).toEqual([]);
+    const codes = lintStyle(readout, { requireActionTitle: true, maxBulletWidth: 20, bannedPhrases: ["测试"] }).map((d) => d.code);
     expect(codes).toContain("STYLE_MISSING_TITLE");
     expect(codes).toContain("STYLE_BULLET_TOO_LONG");
     expect(codes).toContain("STYLE_BANNED_PHRASE");
   });
 
-  test("measureSlides is self-contained so Doctor can serialize it", () => {
-    const fn = new Function(`return (${measureSlides.toString()});`)();
+  test("measurePages is self-contained so Doctor can serialize it", () => {
+    const fn = new Function(`return (${measurePages.toString()});`)();
     expect(fn({ querySelectorAll: () => [] })).toEqual([]);
   });
 
   test("export inlines Plotly or uses the pinned CDN; nothing else touches the network", () => {
-    const compiled = compileDeck(parseDeck(SAMPLE_DECK));
+    const compiled = compileReadout(parseReadout(SAMPLE_READOUT));
     const inline = buildStandaloneHtml("t", compiled, "", { inline: "/*PLOTLY-SRC*/ var x = '</script>';" });
     expect(inline).toContain("/*PLOTLY-SRC*/");
     expect(inline).not.toContain("var x = '</script>'");
@@ -243,4 +243,3 @@ Extra slot content
     expect(codes.size).toBeGreaterThan(20);
   });
 });
-

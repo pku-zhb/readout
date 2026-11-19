@@ -4,7 +4,7 @@ import { registerBuiltinCharts } from "./charts";
 import { inferDefaultLayout, registerBuiltinLayouts } from "./layouts";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
 import { registerBuiltinThemes } from "./themes";
-import type { BlockSpec, ChartSpec, DeckAST, Diagnostic, FieldKind, SlideAST, SlotItem, Tone } from "./types";
+import type { BlockSpec, ChartSpec, Diagnostic, FieldKind, PageAST, ReadoutAST, SlotItem, Tone } from "./types";
 
 let bootstrapped = false;
 export function ensureBuiltinsRegistered(): void {
@@ -99,7 +99,7 @@ function defaultTagForTone(tone: Tone): string {
   return "核心推论";
 }
 
-export function parseDeck(rawMarkdown: string): DeckAST {
+export function parseReadout(rawMarkdown: string): ReadoutAST {
   ensureBuiltinsRegistered();
   const normalized = rawMarkdown.replace(/\r\n/g, "\n");
   let frontmatter: Record<string, any> = {};
@@ -117,9 +117,9 @@ export function parseDeck(rawMarkdown: string): DeckAST {
     bodyStartLine = fmMatch[0].split("\n").length;
   }
 
-  // Split slides on standalone `---` outside fenced code blocks
+  // Split pages on standalone `---` outside fenced code blocks
   const lines = body.split("\n");
-  const rawSlides: { text: string; startLine: number }[] = [];
+  const rawPages: { text: string; startLine: number }[] = [];
   let curLines: string[] = [];
   let curStart = bodyStartLine;
   let fenceMarker: string | null = null;
@@ -135,8 +135,8 @@ export function parseDeck(rawMarkdown: string): DeckAST {
       }
     }
     if (!fenceMarker && ln.trim() === "---") {
-      if (curLines.join("\n").trim().length > 0 || rawSlides.length > 0) {
-        rawSlides.push({ text: curLines.join("\n"), startLine: curStart });
+      if (curLines.join("\n").trim().length > 0 || rawPages.length > 0) {
+        rawPages.push({ text: curLines.join("\n"), startLine: curStart });
       }
       curLines = [];
       curStart = bodyStartLine + i + 1;
@@ -145,37 +145,28 @@ export function parseDeck(rawMarkdown: string): DeckAST {
     curLines.push(ln);
   }
   if (curLines.join("\n").trim().length > 0) {
-    rawSlides.push({ text: curLines.join("\n"), startLine: curStart });
+    rawPages.push({ text: curLines.join("\n"), startLine: curStart });
   }
 
-  const slides: SlideAST[] = rawSlides.map((rs, idx) => parseSlide(rs.text, idx, rs.startLine));
+  const pages: PageAST[] = rawPages.map((rp, idx) => parsePage(rp.text, idx, rp.startLine));
 
   return {
     frontmatter,
-    isDeck: Boolean(frontmatter.deck === true || frontmatter.slides === "ib-deck"),
+    isReadout: frontmatter.readout === true,
     themeId: String(frontmatter.theme || "gs-light"),
     aspect: String(frontmatter.aspect || "16:9"),
-    slides,
+    pages,
   };
 }
 
-function parseSlide(slideText: string, index: number, startLine: number): SlideAST {
-  // Strip optional speaker `note:` at bottom
-  let mainText = slideText;
-  let notes: string | undefined;
-  const noteMatch = /\nnote:\s*\n([\s\S]*)$/i.exec(slideText);
-  if (noteMatch) {
-    mainText = slideText.slice(0, noteMatch.index);
-    notes = noteMatch[1].trim();
-  }
-
-  const lines = mainText.split("\n");
+function parsePage(pageText: string, index: number, startLine: number): PageAST {
+  const lines = pageText.split("\n");
   let explicitLayout = "";
   let trackerLeft: string | undefined;
   let trackerRight: string | undefined;
   let title: string | undefined;
   let subtitle: string | undefined;
-  let takeaway: SlideAST["takeaway"];
+  let takeaway: PageAST["takeaway"];
   let sourceLeft: string | undefined;
   let sourceRight: string | undefined;
   const unknownDirectives: { name: string; line: number }[] = [];
@@ -253,7 +244,7 @@ function parseSlide(slideText: string, index: number, startLine: number): SlideA
       continue;
     }
 
-    // Capture top-level `## Action Title` as the slide's canonical header (before any `+++`)
+    // Capture top-level `## Action Title` as the page's canonical header (before any `+++`)
     if (!title && contentLines.every((c) => c.text.trim() === "") && /^##\s+(.+)$/.test(trimmed)) {
       title = trimmed.replace(/^##\s+/, "").trim();
       continue;
@@ -298,7 +289,6 @@ function parseSlide(slideText: string, index: number, startLine: number): SlideA
     takeaway,
     sourceLeft,
     sourceRight,
-    notes,
     unknownDirectives: unknownDirectives.length ? unknownDirectives : undefined,
     slots,
   };
@@ -322,8 +312,8 @@ function parseSlotItems(lines: { text: string; line: number }[]): SlotItem[] {
     if (fenceOpen) {
       const marker = fenceOpen[1];
       const info = fenceOpen[2].trim();
-      const blockMatch = /^(?:block:|ib-)([a-zA-Z0-9_-]+)$/i.exec(info);
-      const chartMatch = /^(?:chart:)([a-zA-Z0-9_-]+)$/i.exec(info);
+      const blockMatch = /^block:([a-zA-Z0-9_-]+)$/i.exec(info);
+      const chartMatch = /^chart:([a-zA-Z0-9_-]+)$/i.exec(info);
       const rawPlotly = /^plotly$/i.test(info);
 
       if (blockMatch || chartMatch || rawPlotly) {
@@ -461,62 +451,62 @@ function validateFields(
  * Strict DSL validation: everything here is a contract violation of the documented syntax.
  * Writing-style preferences (titles, wording, density) live in `style.ts` and are opt-in.
  */
-export function validateDeck(deck: DeckAST): Diagnostic[] {
+export function validateReadout(readout: ReadoutAST): Diagnostic[] {
   ensureBuiltinsRegistered();
   const diags: Diagnostic[] = [];
 
-  if (!deck.isDeck) {
+  if (!readout.isReadout) {
     diags.push({
       severity: "ERROR",
-      code: "MISSING_DECK_FLAG",
+      code: "MISSING_READOUT_FLAG",
       location: "Frontmatter",
-      message: "Frontmatter does not set `deck: true`; Obsidian will open this file as a regular note.",
-      fix: "Add `deck: true` to YAML frontmatter.",
+      message: "Frontmatter does not set `readout: true`; Obsidian will open this file as a regular note.",
+      fix: "Add `readout: true` to YAML frontmatter.",
     });
   }
 
-  if (!ThemeRegistry.has(deck.themeId)) {
+  if (!ThemeRegistry.has(readout.themeId)) {
     diags.push({
       severity: "ERROR",
       code: "UNKNOWN_THEME",
       location: "Frontmatter",
-      message: `Unknown theme identifier \`${deck.themeId}\`.`,
+      message: `Unknown theme identifier \`${readout.themeId}\`.`,
       fix: `Use a registered theme ID: ${ThemeRegistry.ids().join(", ")}.`,
     });
   }
 
-  for (const sl of deck.slides) {
-    for (const d of sl.unknownDirectives || []) {
+  for (const pg of readout.pages) {
+    for (const d of pg.unknownDirectives || []) {
       diags.push({
         severity: "ERROR",
         code: "UNKNOWN_DIRECTIVE",
-        location: `${sl.label} (L${d.line})`,
+        location: `${pg.label} (L${d.line})`,
         message: `Unknown directive \`@${d.name}:\`; the line is not rendered.`,
         fix: `Use one of: ${KNOWN_DIRECTIVES.map((k) => `@${k}`).join(", ")}.`,
       });
     }
 
-    const layout = LayoutRegistry.get(sl.layoutId);
+    const layout = LayoutRegistry.get(pg.layoutId);
     if (!layout) {
       diags.push({
         severity: "ERROR",
         code: "UNKNOWN_LAYOUT",
-        location: `${sl.label} (L${sl.startLine})`,
-        message: `Unknown layout identifier \`@layout: ${sl.layoutId}\`.`,
+        location: `${pg.label} (L${pg.startLine})`,
+        message: `Unknown layout identifier \`@layout: ${pg.layoutId}\`.`,
         fix: `Use a registered layout ID: ${LayoutRegistry.ids().join(", ")}.`,
       });
-    } else if (sl.slots.length > layout.slots) {
+    } else if (pg.slots.length > layout.slots) {
       diags.push({
         severity: "ERROR",
         code: "SLOT_COUNT_OVERFLOW",
-        location: `${sl.label} (L${sl.startLine})`,
-        message: `Layout \`${layout.id}\` accepts ${layout.slots} slot(s), but slide defines ${sl.slots.length} \`+++\` slots; extra slots are dropped.`,
-        fix: `Remove extra \`+++\` divider or switch \`@layout\` to a ${sl.slots.length}-slot layout.`,
+        location: `${pg.label} (L${pg.startLine})`,
+        message: `Layout \`${layout.id}\` accepts ${layout.slots} slot(s), but page defines ${pg.slots.length} \`+++\` slots; extra slots are dropped.`,
+        fix: `Remove extra \`+++\` divider or switch \`@layout\` to a ${pg.slots.length}-slot layout.`,
       });
     }
 
-    sl.slots.forEach((slotItems, sIdx) => {
-      const locBase = `${sl.label} S${sIdx + 1}`;
+    pg.slots.forEach((slotItems, sIdx) => {
+      const locBase = `${pg.label} S${sIdx + 1}`;
       for (const it of slotItems) {
         if (it.kind === "markdown") continue;
         const ref = it.kind === "block" ? `block:${it.blockType}` : `chart:${it.chartType}`;

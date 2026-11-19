@@ -1,11 +1,25 @@
-# IB Deck (`ib-deck`)
+# Readout (`readout`)
 
-Obsidian plugin that renders `deck: true` notes as 1280×720 institutional slide decks from a pure-text DSL (`@layout`, `block:<id>`, `chart:<id>` + YAML). Ships with a CLI Doctor and the strict docs used by the `obsidian-slides` agent skill.
+An agent-to-human reading interface in Obsidian: renders `readout: true` notes written in a strict pure-text DSL (`@layout`, `block:<id>`, `chart:<id>` + YAML) as 1280×720 structured pages. Ships with a CLI Doctor and the generated references used by the `readout` agent skill.
+
+## Philosophy
+
+Long-form Markdown is easy for agents to generate and exhausting for humans to read. Readout exists as a structured output interface that replaces sprawling prose with scannable, conclusion-first pages:
+
+- **Agent is the author; human is the reader.** The human does not learn the DSL, hand-edit pages, or deliver live speeches from them.
+- **Constraints are a forcing function.** A fixed 1280×720 canvas, action-title headings, typed visual blocks, native charts, and an automated layout Doctor force the agent to distill conclusions, back every claim with structured evidence, and cut filler.
+- **Built for reading and verification.** Continuous scroll reading, scannable conclusions, source attribution, and Obsidian links back to primary material matter more than authoring ergonomics.
+
+### Non-Goals
+
+- Human authoring UX (split-pane DSL editors, visual drag-and-drop, cursor-synced editing).
+- Live-presentation / speaker tooling (speaker notes, presenter consoles, animations).
+- Heavy BI or office-suite features (live external data pipelines, `.pptx` round-tripping).
 
 ## Layout
 
 - `src/core/` — parser, validator, compiler, registries (themes, layouts, blocks, charts with field schemas), style rules, overflow measurement. Shared by plugin and Doctor.
-- `src/obsidian/` — view, bundled Plotly loader, HTML exporter.
+- `src/obsidian/` — reading view, bundled Plotly loader, HTML/PDF exporter, plugin settings.
 - `cli/doctor.ts` — Doctor (syntax, optional style rules, live layout check inside Obsidian).
 - `docs/plugin.md`, `docs/dsl-syntax.md` — strict manuals; `dsl.md` is completed with a reference generated from the registries.
 
@@ -15,7 +29,7 @@ Obsidian plugin that renders `deck: true` notes as 1280×720 institutional slide
 bun run build     # main.js, plotly.min.js, dist/skill/{scripts/doctor.js, references/*.md}
 bun run check     # build + tests + smoke checks
 bun run deploy    # deploy pushed HEAD: release snapshot, vault plugin, skill Doctor + references
-bun cli/doctor.ts <deck.md> [--static-only] [--screenshots <dir>] [--json] [--reference]
+bun cli/doctor.ts <readout.md> [--static-only] [--screenshots <dir>] [--json] [--reference]
 ```
 
 Plotly 2.35.2 is bundled (`plotly.js-dist-min`); the view, PDF print, and Doctor never touch the network. HTML exports reference the pinned CDN unless the "embed Plotly" setting is on. See `docs/plugin.md` for deploy, rollback, and all diagnostic codes.
