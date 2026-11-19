@@ -107,8 +107,7 @@ if (!staticOnly) {
           await Plotly.newPlot(el, ch.data, ch.layout, ch.config);
         } catch (e) { err = String(e); }
 
-        const svg = el.querySelector("svg.main-svg");
-        const svgRect = svg?.getBoundingClientRect();
+        const svgRect = el.getBoundingClientRect();
         const legTraces = [...el.querySelectorAll("g.legend g.traces")].map(g => {
           const r = g.getBoundingClientRect();
           return { label: (g.textContent || "").trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
