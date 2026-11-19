@@ -801,6 +801,10 @@ mark.ro-find-hit.is-current {
   border-top: 1px solid var(--ro-rule);
 }
 
+.ro-kv-hero {
+  margin-bottom: 8px;
+}
+
 .ro-kv-row {
   display: flex;
   justify-content: space-between;

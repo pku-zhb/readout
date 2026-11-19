@@ -49,10 +49,24 @@ await bundle(
 );
 copyFileSync(resolve("node_modules/plotly.js-dist-min/plotly.min.js"), resolve("plotly.min.js"));
 
-// 2. Doctor + strict skill docs
+// 2. Doctor + strict skill docs + standalone browser core bundle
 rmSync(resolve("dist"), { recursive: true, force: true });
 mkdirSync(resolve("dist/skill/scripts"), { recursive: true });
 mkdirSync(resolve("dist/skill/references"), { recursive: true });
+mkdirSync(resolve("dist/web"), { recursive: true });
+await bundle(
+  {
+    entrypoints: [resolve("src/core/web.ts")],
+    outdir: resolve("dist/web"),
+    naming: "readout-core.js",
+    format: "esm",
+    target: "browser",
+    minify: true,
+    define,
+  },
+  "web-core"
+);
+copyFileSync(resolve("styles.css"), resolve("dist/web/readout.css"));
 await bundle(
   {
     entrypoints: [resolve("cli/doctor.ts")],

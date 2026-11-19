@@ -188,7 +188,7 @@ function compilePage(
           slotIndex: sIdx + 1,
           spec: compiled,
         });
-        const plotDiv = `<div id="${domId}" class="ro-plot" style="width:100%;height:${compiled.heightPx}px;"></div>`;
+        const plotDiv = `<div id="${domId}" class="ro-plot" data-ro-height="${compiled.heightPx}" style="width:100%;height:${compiled.heightPx}px;"></div>`;
         if (compiled.title || compiled.unit) {
           return `<div class="ro-exhibit">
             <div class="ro-exhibit-hd">

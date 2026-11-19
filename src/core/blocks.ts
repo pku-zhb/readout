@@ -163,7 +163,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
     renderHtml(data) {
       const kpiTone = normTone(data?.kpiTone ?? data?.tone);
       const hero = data?.kpi
-        ? `<div class="ro-bigval${kpiTone !== "neutral" ? ` is-${kpiTone}` : ""}" style="margin-bottom:8px;">
+        ? `<div class="ro-bigval ro-kv-hero${kpiTone !== "neutral" ? ` is-${kpiTone}` : ""}">
             <div class="ro-bigval-num">${renderInline(String(data.kpi))}</div>
             ${data?.kpiSub ? `<div class="ro-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
           </div>`
@@ -242,7 +242,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         .map((p) => {
           const pct = Math.max(4, Math.min(100, Math.round((Math.abs(p.score) / maxScore) * 100)));
           const cls = p.tone !== "neutral" ? ` is-${p.tone}` : "";
-          return `<div class="ro-baritem${cls}" style="--pct:${pct}%;">
+          return `<div class="ro-baritem${cls}" data-ro-pct="${pct}" style="--pct:${pct}%;">
             <span>${renderInline(String(p.label ?? ""))}</span>
             <b>${renderInline(String(p.display ?? ""))}</b>
           </div>`;
@@ -305,7 +305,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
               const pct = (v / sum) * 100;
               const col = cats[idx]?.color || palette[idx % palette.length];
               const txt = pct >= 14 ? `${Math.round(pct)}%` : "";
-              return `<div class="ro-catseg" style="width:${pct.toFixed(1)}%;background:${col};">${txt}</div>`;
+              return `<div class="ro-catseg" data-ro-w="${pct.toFixed(1)}" data-ro-bg="${escapeHtml(col)}" style="width:${pct.toFixed(1)}%;background:${col};">${txt}</div>`;
             })
             .join("");
           return `<div class="ro-catrow">
@@ -317,7 +317,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
 
       const legendHtml = cats.length
         ? `<div class="ro-catlegend">${cats
-            .map((c) => `<span><i class="ro-catdot" style="background:${c.color};"></i>${escapeHtml(c.name)}</span>`)
+            .map((c) => `<span><i class="ro-catdot" data-ro-bg="${escapeHtml(c.color)}" style="background:${c.color};"></i>${escapeHtml(c.name)}</span>`)
             .join("")}</div>`
         : "";
 
@@ -526,12 +526,12 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         data?.height ? Number(data.height) : avail - headerDeduct - captionDeduct
       );
       const alt = escapeHtml(String(data?.caption || data?.title || rawSrc));
-      const imgTag = `<img class="ro-img" data-ro-src="${escapeHtml(rawSrc)}"${isRemote ? ` src="${escapeHtml(rawSrc)}"` : ""} style="object-fit:${fit};" alt="${alt}" />`;
+      const imgTag = `<img class="ro-img" data-ro-src="${escapeHtml(rawSrc)}" data-ro-fit="${fit}"${isRemote ? ` src="${escapeHtml(rawSrc)}"` : ""} style="object-fit:${fit};" alt="${alt}" />`;
       const capHtml = data?.caption ? `<div class="ro-img-cap">${renderInline(String(data.caption))}</div>` : "";
       return renderExhibitWrap(
         data?.title,
         data?.unit,
-        `<figure class="ro-img-wrap"><div class="ro-img-box" style="height:${heightPx}px;">${imgTag}</div>${capHtml}</figure>`
+        `<figure class="ro-img-wrap"><div class="ro-img-box" data-ro-height="${heightPx}" style="height:${heightPx}px;">${imgTag}</div>${capHtml}</figure>`
       );
     },
   },
