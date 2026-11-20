@@ -206,7 +206,7 @@ function buildBasePlotly(
     heightPx: computedHeight,
     data: traces,
     layout,
-    config: { responsive: true, displayModeBar: false },
+    config: { responsive: true, displayModeBar: false, typesetMath: false },
   };
 }
 

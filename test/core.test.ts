@@ -500,5 +500,8 @@ Slot 4
     for (const id of ChartRegistry.ids()) {
       expect(mdLight).toContain(`\`\`\`chart:${id}`);
     }
+    for (const ch of compiledLight.charts) {
+      expect(ch.spec.config.typesetMath).toBe(false);
+    }
   });
 });
