@@ -5,12 +5,12 @@ import type { BlockSpec, FieldSpec, Tone } from "./types";
 const TONE_TYPE = "neutral | em | pos | neg | warn";
 
 const EXHIBIT_FIELDS: FieldSpec[] = [
-  { key: "title", kind: "string", type: "string", desc: "Exhibit header above the block." },
-  { key: "unit", kind: "string", type: "string", desc: "Unit or scope note, right-aligned in the exhibit header." },
+  { key: "title", kind: "string", type: "string", desc: "Optional header label above the block." },
+  { key: "unit", kind: "string", type: "string", desc: "Optional right-aligned unit or scope note in the header." },
 ];
 
-const KV_ROWS_TYPE = `[key, value, tone?][]`;
-const KV_ROWS_DESC = `Hairline ledger rows. \`tone\` (${TONE_TYPE}) colors the value.`;
+const KV_ROWS_TYPE = "[key, value, tone?][]";
+const KV_ROWS_DESC = `Key-value rows. \`tone\` (${TONE_TYPE}) optionally tints the value text.`;
 
 function normTone(raw?: string): Tone {
   if (!raw) return "neutral";
@@ -46,29 +46,71 @@ function renderKvRows(rows: any[]): string {
   return `<div class="ro-kv">${html}</div>`;
 }
 
+/** Label-first metric card: label (top) -> value (middle, ink) -> optional delta/context (bottom). */
+function renderMetricCard(
+  label: string | undefined,
+  value: string,
+  delta: string | undefined,
+  tone: Tone,
+  extraCls = ""
+): string {
+  const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
+  const cls = ["ro-bigval", toneCls.trim(), extraCls.trim()].filter(Boolean).join(" ");
+  return `<div class="${cls}">
+    ${label ? `<div class="ro-bigval-lbl">${renderInline(label)}</div>` : ""}
+    <div class="ro-bigval-num">${renderInline(value)}</div>
+    ${delta ? `<div class="ro-bigval-sub">${renderInline(delta)}</div>` : ""}
+  </div>`;
+}
+
+function parseKpiItem(item: any): { label: string; value: string; delta: string; tone: Tone } {
+  if (Array.isArray(item)) {
+    // Legacy tuple `[value, label, tone?]`
+    return {
+      value: String(item[0] ?? ""),
+      label: String(item[1] ?? ""),
+      delta: "",
+      tone: normTone(item[2]),
+    };
+  }
+  return {
+    label: String(item?.label ?? item?.name ?? ""),
+    value: String(item?.value ?? item?.val ?? ""),
+    delta: String(item?.delta ?? item?.sub ?? ""),
+    tone: normTone(item?.tone),
+  };
+}
+
 export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "cover",
-    summary: "Flagship institutional report cover with kicker, title, subtitle, 3–4 KPI ledger strip, and metadata.",
+    summary: "Full-bleed title page with optional subtitle, summary paragraph, metric strip, and metadata.",
     fields: [
-      { key: "kicker", kind: "string", type: "string", desc: "Small uppercase line at the top left." },
-      { key: "date", kind: "string", type: "string", desc: "Date shown at the top right (quote it if YAML would parse it)." },
-      { key: "title", kind: "string", type: "string", required: true, desc: "Cover headline." },
-      { key: "subtitle", kind: "string", type: "string", desc: "One-line subtitle under the headline." },
-      { key: "kpis", kind: "list", type: "[value, label, tone?][]", desc: `KPI strip; 2–4 items render in one row. \`tone\`: ${TONE_TYPE}.` },
-      { key: "meta", kind: "list", type: "[label, value][]", desc: "Metadata lines at the bottom (`label：value`)." },
+      { key: "kicker", kind: "string", type: "string", desc: "Top-left label." },
+      { key: "date", kind: "string", type: "string", desc: "Top-right date string (quote to avoid YAML date parsing)." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Main headline." },
+      { key: "subtitle", kind: "string", type: "string", desc: "Optional subtitle under the headline." },
+      { key: "summary", kind: "string", type: "string", desc: "Optional free-text paragraph below the subtitle." },
+      {
+        key: "kpis",
+        kind: "list",
+        type: "({ label, value, delta?, tone? } | [value, label, tone?])[]",
+        desc: `Optional metric strip rendered label-first. Omit for a clean text cover. \`tone\`: ${TONE_TYPE}.`,
+      },
+      { key: "meta", kind: "list", type: "[label, value][]", desc: "Optional metadata lines at the bottom." },
     ],
-    example: `kicker: SECTOR DEEP DIVE · CROSS-CHECK\ndate: 2026-11-19\ntitle: Global Memory Supply & Pricing\nsubtitle: 2024A–2028E Cross-Model Reconciliation\nkpis:\n  - [-21.6%, 27E DRAM Deficit, neg]\nmeta:\n  - [Primary Sources, Company filings & Feishu master model]`,
+    example: `title: Cover Title\nsubtitle: Scope line\nsummary: Concise opening summary paragraph.`,
     renderHtml(data) {
       const kpis: any[] = Array.isArray(data?.kpis) ? data.kpis : [];
       const meta: any[] = Array.isArray(data?.meta) ? data.meta : [];
       const kpiHtml = kpis
         .map((item) => {
-          const [val, lbl, toneRaw] = Array.isArray(item) ? item : [item?.val ?? item?.value, item?.label, item?.tone];
-          const tone = normTone(toneRaw);
-          return `<div class="ro-cover-kpi">
-            <div class="ro-cover-kpi-val${tone !== "neutral" ? ` is-${tone}` : ""}">${renderInline(String(val ?? ""))}</div>
-            <div class="ro-cover-kpi-lbl">${renderInline(String(lbl ?? ""))}</div>
+          const k = parseKpiItem(item);
+          const toneCls = k.tone !== "neutral" ? ` is-${k.tone}` : "";
+          return `<div class="ro-cover-kpi${toneCls}">
+            ${k.label ? `<div class="ro-cover-kpi-lbl">${renderInline(k.label)}</div>` : ""}
+            <div class="ro-cover-kpi-val">${renderInline(k.value)}</div>
+            ${k.delta ? `<div class="ro-cover-kpi-delta${toneCls}">${renderInline(k.delta)}</div>` : ""}
           </div>`;
         })
         .join("");
@@ -76,7 +118,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const metaHtml = meta
         .map((m) => {
           const [k, v] = Array.isArray(m) ? m : [m?.label ?? m?.k, m?.value ?? m?.v];
-          return `<div><strong>${escapeHtml(String(k ?? ""))}</strong>：${renderInline(String(v ?? ""))}</div>`;
+          return `<div><strong>${escapeHtml(String(k ?? ""))}</strong>: ${renderInline(String(v ?? ""))}</div>`;
         })
         .join("");
 
@@ -88,62 +130,120 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         <div class="ro-cover-hero">
           <h1>${renderInline(String(data?.title || ""))}</h1>
           ${data?.subtitle ? `<p class="ro-cover-sub">${renderInline(String(data.subtitle))}</p>` : ""}
+          ${data?.summary ? `<p class="ro-cover-summary">${renderInline(String(data.summary))}</p>` : ""}
         </div>
-        ${kpis.length ? `<div class="ro-cover-kpis cols-${Math.min(4, Math.max(2, kpis.length))}">${kpiHtml}</div>` : ""}
+        ${kpis.length ? `<div class="ro-cover-kpis cols-${Math.min(4, Math.max(1, kpis.length))}">${kpiHtml}</div>` : ""}
         ${meta.length ? `<div class="ro-cover-meta">${metaHtml}</div>` : ""}
       </div>`;
     },
   },
   {
-    id: "pillar",
-    summary: "Single executive thesis column (`tag` + `title` + `kpi` BigValue + `rows` KV ledger).",
+    id: "analysis",
+    summary: "Hairline-separated commentary items (`head` + free-text `body`) for structured prose analysis.",
     fields: [
-      { key: "tag", kind: "string", type: "string", desc: "Small label above the title, e.g. `01 · DRAM 短缺`." },
-      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Accent color of the column top rule and KPI." },
-      { key: "title", kind: "string", type: "string", required: true, desc: "Column thesis title." },
-      { key: "kpi", kind: "string", type: "string", desc: "Big headline value." },
-      { key: "kpiSub", kind: "string", type: "string", desc: "Caption under `kpi`." },
+      ...EXHIBIT_FIELDS,
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: "({ head, body } | [head, body])[]",
+        desc: "Analytical entries. `head` is a bold lead line; `body` is free text with inline Markdown.",
+      },
+    ],
+    example: `items:\n  - head: Primary driver\n    body: Multi-sentence explanation with **+12%** inline emphasis.`,
+    renderHtml(data) {
+      const items: any[] = Array.isArray(data?.items) ? data.items : [];
+      const html = items
+        .map((it) => {
+          const head = Array.isArray(it) ? it[0] : it?.head ?? it?.title;
+          const body = Array.isArray(it) ? it[1] : it?.body ?? it?.text;
+          return `<div class="ro-analysis-item">
+            ${head ? `<div class="ro-analysis-head">${renderInline(String(head))}</div>` : ""}
+            ${body ? `<div class="ro-analysis-body">${renderInline(String(body))}</div>` : ""}
+          </div>`;
+        })
+        .join("");
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-analysis">${html}</div>`);
+    },
+  },
+  {
+    id: "qa",
+    summary: "Question-and-answer entries with optional speaker label and commentary note.",
+    fields: [
+      ...EXHIBIT_FIELDS,
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: "{ who?, q, a, note? }[]",
+        desc: "Q&A items. `who` labels the questioner, `q` the question, `a` the answer, `note` an optional interpretation.",
+      },
+    ],
+    example: `items:\n  - who: Analyst\n    q: Question summary\n    a: Management response summary.\n    note: Implication or cross-check.`,
+    renderHtml(data) {
+      const items: any[] = Array.isArray(data?.items) ? data.items : [];
+      const html = items
+        .map((it) => {
+          const who = it?.who ? `<span class="ro-qa-who">${renderInline(String(it.who))}</span>` : "";
+          const q = it?.q ? `<div class="ro-qa-q">${who}<span class="ro-qa-qtxt">${renderInline(String(it.q))}</span></div>` : "";
+          const a = it?.a ? `<div class="ro-qa-a">${renderInline(String(it.a))}</div>` : "";
+          const note = it?.note ? `<div class="ro-qa-note">${renderInline(String(it.note))}</div>` : "";
+          return `<div class="ro-qa-item">${q}${a}${note}</div>`;
+        })
+        .join("");
+      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-qa">${html}</div>`);
+    },
+  },
+  {
+    id: "pillar",
+    summary: "Column card with top rule, title, optional prose `body`, optional label-first metric, and optional key-value rows.",
+    fields: [
+      { key: "tag", kind: "string", type: "string", desc: "Optional small label above the title." },
+      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Optional accent color for the top hairline." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Column heading." },
+      { key: "body", kind: "string", type: "string", desc: "Optional free-text paragraph (inline Markdown supported)." },
+      { key: "kpiLabel", kind: "string", type: "string", desc: "Label shown above `kpi`." },
+      { key: "kpi", kind: "string", type: "string", desc: "Optional metric value. Omit when no standalone figure is needed." },
+      { key: "kpiSub", kind: "string", type: "string", desc: "Optional context/delta line under `kpi` (used as label above `kpi` if `kpiLabel` is omitted)." },
       { key: "rows", kind: "list", type: KV_ROWS_TYPE, desc: KV_ROWS_DESC },
     ],
-    example: `tag: 01 · DRAM 短缺\ntone: neg\ntitle: 服务器放量压倒消费减产\nkpi: -14.3 EB\nkpiSub: 2027E 无约束缺口\nrows:\n  - [27E 需求, 66.4 EB]\n  - [27E 供给, 52.1 EB]`,
+    example: `title: Column Heading\nbody: Concise prose explaining the driver and its implication.`,
     renderHtml(data) {
       const tone = normTone(data?.tone);
       const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
+      const hasKpi = data?.kpi !== undefined && data?.kpi !== null && String(data.kpi).trim() !== "";
+      const label = data?.kpiLabel ? String(data.kpiLabel) : data?.kpiSub ? String(data.kpiSub) : undefined;
+      const delta = data?.kpiLabel && data?.kpiSub ? String(data.kpiSub) : undefined;
       return `<div class="ro-pillar${toneCls}">
         ${data?.tag ? `<div class="ro-pillar-tag">${renderInline(String(data.tag))}</div>` : ""}
         <div class="ro-pillar-title">${renderInline(String(data?.title || ""))}</div>
-        ${
-          data?.kpi
-            ? `<div class="ro-bigval${toneCls}">
-                <div class="ro-bigval-num">${renderInline(String(data.kpi))}</div>
-                ${data?.kpiSub ? `<div class="ro-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
-              </div>`
-            : ""
-        }
+        ${hasKpi ? renderMetricCard(label, String(data.kpi), delta, tone) : ""}
+        ${data?.body ? `<p class="ro-pillar-body">${renderInline(String(data.body))}</p>` : ""}
         ${renderKvRows(data?.rows || [])}
       </div>`;
     },
   },
   {
     id: "kpis",
-    summary: "Evidence.dev style BigValue KPI cards (1-column stack or N-column row).",
+    summary: "Grid of label-first metric cards (`cols` per row).",
     fields: [
-      { key: "cols", kind: "number", type: "1 | 2 | 3 | 4", desc: "Cards per row. Default `1` (vertical stack)." },
-      { key: "items", kind: "list", required: true, type: "[value, sub?, tone?][]", desc: `KPI cards. \`tone\`: ${TONE_TYPE}.` },
+      { key: "cols", kind: "number", type: "1 | 2 | 3 | 4", desc: "Cards per row. Default `1`." },
+      {
+        key: "items",
+        kind: "list",
+        required: true,
+        type: "({ label, value, delta?, tone? } | [value, label?, tone?])[]",
+        desc: `Metric cards rendered label-first. \`tone\`: ${TONE_TYPE}.`,
+      },
     ],
-    example: `cols: 1\nitems:\n  - ["+1.14 / +2.13 EB", 27E/28E 跨模型 HBM 缺口, neg]\n  - [$14.5–15.8/GB, 26Q3 混合实现均价, em]`,
+    example: `cols: 2\nitems:\n  - { label: Metric A, value: "12.4", delta: "+2.1 YoY" }`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];
       const cols = Number(data?.cols || 1);
       const cards = items
         .map((it) => {
-          const [val, sub, toneRaw] = Array.isArray(it) ? it : [it?.value ?? it?.val, it?.sub ?? it?.label, it?.tone];
-          const tone = normTone(toneRaw);
-          const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
-          return `<div class="ro-bigval${toneCls}">
-            <div class="ro-bigval-num">${renderInline(String(val ?? ""))}</div>
-            ${sub ? `<div class="ro-bigval-sub">${renderInline(String(sub))}</div>` : ""}
-          </div>`;
+          const k = parseKpiItem(it);
+          return renderMetricCard(k.label || undefined, k.value, k.delta || undefined, k.tone);
         })
         .join("");
       return `<div class="ro-kpi-grid cols-${cols}">${cards}</div>`;
@@ -151,29 +251,28 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "kv",
-    summary: "Hairline-separated Key-Value analytical ledger with optional hero `kpi` header.",
+    summary: "Hairline-separated key-value list with optional header and label-first headline metric.",
     fields: [
       ...EXHIBIT_FIELDS,
-      { key: "kpi", kind: "string", type: "string", desc: "Optional hero value above the rows." },
-      { key: "kpiSub", kind: "string", type: "string", desc: "Caption under `kpi`." },
-      { key: "kpiTone", kind: "string", type: TONE_TYPE, desc: "Color of `kpi`." },
+      { key: "kpiLabel", kind: "string", type: "string", desc: "Label shown above `kpi`." },
+      { key: "kpi", kind: "string", type: "string", desc: "Optional headline metric above the rows." },
+      { key: "kpiSub", kind: "string", type: "string", desc: "Context line (shown above `kpi` when `kpiLabel` is omitted, or below `kpi` when `kpiLabel` is set)." },
+      { key: "kpiTone", kind: "string", type: TONE_TYPE, desc: "Optional accent tone for the headline metric." },
       { key: "rows", kind: "list", required: true, type: KV_ROWS_TYPE, desc: KV_ROWS_DESC },
     ],
-    example: `title: 核心假设对账\nkpi: $14.5–15.8/GB\nkpiSub: 26Q3 实绩锚\nkpiTone: em\nrows:\n  - [26E Server DDR5, "$18.6/GB", em]\n  - [28E 空头情景, "$6.4/GB", neg]`,
+    example: `title: Parameters\nrows:\n  - [Key A, "10.0"]`,
     renderHtml(data) {
       const kpiTone = normTone(data?.kpiTone ?? data?.tone);
-      const hero = data?.kpi
-        ? `<div class="ro-bigval ro-kv-hero${kpiTone !== "neutral" ? ` is-${kpiTone}` : ""}">
-            <div class="ro-bigval-num">${renderInline(String(data.kpi))}</div>
-            ${data?.kpiSub ? `<div class="ro-bigval-sub">${renderInline(String(data.kpiSub))}</div>` : ""}
-          </div>`
-        : "";
+      const hasKpi = data?.kpi !== undefined && data?.kpi !== null && String(data.kpi).trim() !== "";
+      const label = data?.kpiLabel ? String(data.kpiLabel) : data?.kpiSub ? String(data.kpiSub) : undefined;
+      const delta = data?.kpiLabel && data?.kpiSub ? String(data.kpiSub) : undefined;
+      const hero = hasKpi ? renderMetricCard(label, String(data.kpi), delta, kpiTone, "ro-kv-hero") : "";
       return renderExhibitWrap(data?.title, data?.unit, `${hero}${renderKvRows(data?.rows || [])}`);
     },
   },
   {
     id: "flow",
-    summary: "Horizontal value-driver / unit-economics formula chain (`A × B = C ➔ D`).",
+    summary: "Horizontal sequence of nodes connected by operators or arrows.",
     fields: [
       ...EXHIBIT_FIELDS,
       {
@@ -181,10 +280,10 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         kind: "list",
         required: true,
         type: `([value, label?, tone?] | "op")[]`,
-        desc: "Nodes and operators in reading order. A plain string of at most 4 characters (`\"×\"`, `\"=\"`, `\"➔\"`, `\"+\"`) is an operator; a list is a node.",
+        desc: "Nodes and operators left to right. A plain string of at most 4 characters renders as an operator; a list renders as a node.",
       },
     ],
-    example: `steps:\n  - [8%–11%, HBM Bit 份额]\n  - "×"\n  - [2.8–3.2×, 晶圆耗片折损]\n  - "="\n  - [22% → 29%, 吞噬总晶圆, em]\n  - "➔"\n  - [再挤出 3–5 EB, 常规 DRAM 缺口扩大, neg]`,
+    example: `steps:\n  - [Input A, Label A]\n  - "➔"\n  - [Result B, Label B]`,
     renderHtml(data) {
       const steps: any[] = Array.isArray(data?.steps) ? data.steps : [];
       const parts: string[] = [];
@@ -212,7 +311,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "barlist",
-    summary: "Tremor/Evidence proportional ranking bars (auto-scales bar widths from numeric scores).",
+    summary: "Horizontal proportional ranking bars scaled by numeric score.",
     fields: [
       ...EXHIBIT_FIELDS,
       {
@@ -220,10 +319,10 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         kind: "list",
         required: true,
         type: "[label, display, score, tone?][]",
-        desc: `\`display\` is the printed value; \`score\` (number) sets bar length relative to the largest |score|. \`tone\`: ${TONE_TYPE}.`,
+        desc: `\`display\` is printed text; \`score\` (number) scales bar length relative to max |score|. \`tone\`: ${TONE_TYPE}.`,
       },
     ],
-    example: `title: 26Q3 五大厂 NAND ASP 排行\nunit: 对比 25Q1 涨幅\nitems:\n  - [SK 海力士, "$0.342/GB (4.4×)", 0.342, pos]\n  - [三星 SEC, "$0.285/GB (4.6×)", 0.285]`,
+    example: `items:\n  - [Item A, "80", 80]\n  - [Item B, "50", 50]`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];
       const parsed = items.map((it) => {
@@ -253,24 +352,24 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "catbar",
-    summary: "100% segmented mix-shift comparison bars with shared legend.",
+    summary: "100% stacked horizontal proportion bars with shared legend.",
     fields: [
       ...EXHIBIT_FIELDS,
       {
         key: "categories",
         kind: "list",
         type: "[name, color?][]",
-        desc: `Segment legend in stack order. \`color\` is a tone (${TONE_TYPE}) or \`#RRGGBB\`; omitted colors use the theme sequence.`,
+        desc: `Legend items in stack order. \`color\` is a tone (${TONE_TYPE}) or \`#RRGGBB\`; omitted colors use the theme sequence.`,
       },
       {
         key: "bars",
         kind: "list",
         required: true,
         type: "{ label, values: number[] }[]",
-        desc: "One row per bar; `values` align with `categories` and are normalized to 100%. Segments under 14% hide their label.",
+        desc: "One row per bar; `values` normalize to 100%. Segments under 14% hide their label.",
       },
     ],
-    example: `categories:\n  - [3–5年长协, pos]\n  - [一年期, em]\n  - [季度议价, neutral]\n  - [现货 (<5%), neg]\nbars:\n  - label: 2024A 合约结构\n    values: [4, 13, 79, 4]\n  - label: 2027E 合约结构\n    values: [60, 10, 26, 4]`,
+    example: `categories:\n  - [Part A, em]\n  - [Part B, neutral]\nbars:\n  - { label: Row 1, values: [60, 40] }`,
     renderHtml(data, ctx) {
       const palette = [
         ctx.theme.tokens.pos,
@@ -326,19 +425,19 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "matrix",
-    summary: "2D sensitivity / clearing heatmap table (`ok:` / `warn:` / `bad:` / `bad!:` cell prefixes).",
+    summary: "2D grid table with optional cell status shading (`ok:` / `warn:` / `bad:` / `bad!:`).",
     fields: [
       ...EXHIBIT_FIELDS,
-      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Header row; the first entry labels the row-axis column." },
+      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Column headers; first entry labels the row column." },
       {
         key: "rows",
         kind: "list",
         required: true,
         type: "[rowLabel, cell...][]",
-        desc: "Cells after the first may start with `ok:`, `warn:` or `bad:` to shade them; add `!` (`bad!:`) to outline the focus cell. Quote prefixed cells.",
+        desc: "Cells may start with `ok:`, `warn:`, or `bad:` for shading; add `!` (`bad!:`) to outline a focus cell. Quote prefixed cells.",
       },
     ],
-    example: `title: 2027E 出清敏感度矩阵\nunit: 上限 26.6 EB\ncols: [CPU \\ 配存, 冻结 380G, 共识 625G]\nrows:\n  - [保守 52M, "ok: 19.8 EB", "warn: 32.5 EB"]\n  - [基准 64M, "ok: 24.2 EB", "bad!: 39.8 EB"]`,
+    example: `cols: [Row, Col 1, Col 2]\nrows:\n  - [R1, "ok: 10", "bad!: 20"]`,
     renderHtml(data) {
       const cols: string[] = Array.isArray(data?.cols) ? data.cols : [];
       const rows: any[][] = Array.isArray(data?.rows) ? data.rows : [];
@@ -373,19 +472,17 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "vs",
-    summary: "Side-by-side Bull vs Bear or Old vs New regime contrast matrix.",
+    summary: "Multi-column side-by-side comparison table with left-aligned wrapping text cells.",
     fields: [
       ...EXHIBIT_FIELDS,
-      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Header row: dimension column + one column per side." },
-      { key: "rows", kind: "list", required: true, type: "[dimension, cell...][]", desc: "Comparison rows. Cells accept inline Markdown and pills." },
+      { key: "cols", kind: "list", required: true, type: "string[]", desc: "Header row: dimension column + comparison columns." },
+      { key: "rows", kind: "list", required: true, type: "[dimension, cell...][]", desc: "Comparison rows; cells accept inline Markdown." },
     ],
-    example: `title: 2028E 多空核心假设对决\ncols: [对比维度, 空头：均值回归, 多头：高位平台]\nrows:\n  - [定价锚, 非长协坍塌倒逼重谈, 50–70% 硬长协锁死底价]\n  - [28E DRAM ASP, "[neg:$6.4/GB]", "[pos:$19.5/GB]"]`,
+    example: `cols: [Dimension, Case A, Case B]\nrows:\n  - [Pricing, Stable, Declining]`,
     renderHtml(data) {
-      const cols: string[] = data?.cols || ["维度", "左方", "右方"];
+      const cols: string[] = data?.cols || ["Dimension", "Left", "Right"];
       const rows: any[][] = data?.rows || [];
-      const ths = cols
-        .map((c, idx) => `<th class="${idx === 0 ? "col-left" : "col-left"}">${renderInline(String(c))}</th>`)
-        .join("");
+      const ths = cols.map((c) => `<th class="col-left">${renderInline(String(c))}</th>`).join("");
       const trs = rows
         .map((r) => {
           const tds = (r || [])
@@ -403,18 +500,18 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "signposts",
-    summary: "Horizontal milestone catalyst & falsification tracker.",
+    summary: "Horizontal row of milestone cards (up to 4 columns).",
     fields: [
       ...EXHIBIT_FIELDS,
       {
         key: "items",
         kind: "list",
         required: true,
-        type: `{ time?, title, rows?: ${KV_ROWS_TYPE} }[]`,
-        desc: "Milestone cards, left to right; up to 4 per row.",
+        type: `{ time?, title, body?, rows?: ${KV_ROWS_TYPE} }[]`,
+        desc: "Milestone cards left to right.",
       },
     ],
-    example: `items:\n  - time: 2026Q4 财报季\n    title: 核查韩日原厂预收款\n    rows:\n      - [多头验证, 合同负债续增, pos]\n      - [空头警示, 现货倒挂扩散, neg]`,
+    example: `items:\n  - time: Q4\n    title: Checkpoint\n    rows:\n      - [Signal, Detail]`,
     renderHtml(data) {
       const items: any[] = Array.isArray(data?.items) ? data.items : [];
       const cols = Math.min(4, Math.max(1, items.length));
@@ -423,6 +520,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
           return `<div class="ro-signpost">
             ${it?.time ? `<div class="ro-signpost-time">${renderInline(String(it.time))}</div>` : ""}
             <div class="ro-signpost-title">${renderInline(String(it?.title || ""))}</div>
+            ${it?.body ? `<div class="ro-signpost-body">${renderInline(String(it.body))}</div>` : ""}
             ${renderKvRows(it?.rows || [])}
           </div>`;
         })
@@ -432,19 +530,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "section",
-    summary: "Full-bleed chapter divider with part number, headline, subtitle, and optional preview points (use with `@layout: section`).",
+    summary: "Full-bleed divider canvas with optional number, headline, subtitle, and roadmap items (use with `@layout: section`).",
     fields: [
-      { key: "number", kind: "string", type: "string", desc: "Chapter badge, e.g. `01`, `PART 02`, or `APPENDIX`." },
-      { key: "title", kind: "string", type: "string", required: true, desc: "Chapter headline." },
-      { key: "subtitle", kind: "string", type: "string", desc: "One-line scope or core judgment of this chapter." },
-      {
-        key: "points",
-        kind: "list",
-        type: "[label, summary?][]",
-        desc: "Optional 2–4 chapter roadmap items shown in a bottom hairline strip.",
-      },
+      { key: "number", kind: "string", type: "string", desc: "Optional section number or label." },
+      { key: "title", kind: "string", type: "string", required: true, desc: "Section headline." },
+      { key: "subtitle", kind: "string", type: "string", desc: "Optional subtitle." },
+      { key: "points", kind: "list", type: "[label, summary?][]", desc: "Optional 2–4 roadmap entries in a bottom strip." },
     ],
-    example: `number: PART 02\ntitle: 供给约束与资本开支兑现度\nsubtitle: 晶圆产能爬坡周期决定 2027E 缺口无法靠短期扩产抹平\npoints:\n  - [01 · 洁净室瓶颈, 绿地晶圆厂从动工到满产需 24–30 个月]\n  - [02 · HBM 挤出效应, 单位 Bit 消耗 3× 晶圆面积]`,
+    example: `number: "01"\ntitle: Section Heading`,
     renderHtml(data) {
       const points: any[] = Array.isArray(data?.points) ? data.points : [];
       const ptsHtml = points
@@ -468,18 +561,18 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "callout",
-    summary: "Structured institutional thesis, quote, or risk callout card with tone accent and optional attribution.",
+    summary: "Left-ruled box for quotes, notes, or highlighted commentary with optional tag, bullets, and attribution.",
     fields: [
-      { key: "tag", kind: "string", type: "string", desc: "Small uppercase tag, e.g. `管理层原话`, `核心风险`, `关键假设`." },
-      { key: "title", kind: "string", type: "string", desc: "Optional bold heading inside the callout." },
-      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Left border and tag color. Default `em`." },
-      { key: "body", kind: "string", type: "string", desc: "Concise paragraph or quote (inline Markdown supported)." },
-      { key: "bullets", kind: "list", type: "string[]", desc: "Optional short anchor bullets." },
-      { key: "source", kind: "string", type: "string", desc: "Optional attribution line at bottom right (supports `[[wikilinks]]`)." },
+      { key: "tag", kind: "string", type: "string", desc: "Optional small label at top." },
+      { key: "title", kind: "string", type: "string", desc: "Optional bold heading." },
+      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Left rule accent color. Default `neutral`." },
+      { key: "body", kind: "string", type: "string", desc: "Free text (inline Markdown supported)." },
+      { key: "bullets", kind: "list", type: "string[]", desc: "Optional list items." },
+      { key: "source", kind: "string", type: "string", desc: "Optional right-aligned attribution (supports `[[wikilinks]]`)." },
     ],
-    example: `tag: 管理层原话\ntone: em\ntitle: 2027E HBM 产能已基本锁定\nbody: "We have already allocated over 90% of our 2027 HBM bit supply under multi-year LTA agreements."\nsource: "[[26Q3 ERC]]"`,
+    example: `title: Note\nbody: Concise supporting text.`,
     renderHtml(data) {
-      const tone = normTone(data?.tone || "em");
+      const tone = normTone(data?.tone || "neutral");
       const cls = tone !== "neutral" ? ` is-${tone}` : "";
       const bullets: any[] = Array.isArray(data?.bullets) ? data.bullets : [];
       const bulletsHtml = bullets.length
@@ -496,7 +589,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "image",
-    summary: "Vault image or screenshot exhibit (auto-resolved in Obsidian, inlined on HTML/PDF export, verified by Doctor).",
+    summary: "Vault image or external image frame with optional header and caption.",
     fields: [
       ...EXHIBIT_FIELDS,
       {
@@ -504,13 +597,13 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         kind: "string",
         required: true,
         type: "string",
-        desc: "Vault-relative path (e.g. `05 Obsidian/Attachment/chart.png`), attachment filename, `[[file.png]]`, or `https://` URL.",
+        desc: "Vault-relative path, attachment filename, `[[file.png]]`, or `https://` URL.",
       },
-      { key: "caption", kind: "string", type: "string", desc: "Optional one-line caption below the image." },
-      { key: "fit", kind: "string", type: "contain | cover", desc: "Image scaling mode. Default `contain`." },
-      { key: "height", kind: "number", type: "px", desc: "Image box height override; default auto-fits the slot budget." },
+      { key: "caption", kind: "string", type: "string", desc: "Optional caption below the image." },
+      { key: "fit", kind: "string", type: "contain | cover", desc: "Object-fit mode. Default `contain`." },
+      { key: "height", kind: "number", type: "px", desc: "Frame height override; default fits remaining slot height." },
     ],
-    example: `title: 封装架构剖面图\nunit: 来源：Hot Chips 2026\nsrc: "https://example.com/diagram.png"\ncaption: CoWoS-L 硅桥互联面积较上一代扩大 1.8×`,
+    example: `src: "https://example.com/diagram.png"\ncaption: Diagram caption`,
     renderHtml(data, ctx) {
       const rawSrc = String(data?.src ?? "").trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
       const isRemote = /^(?:https?:\/\/|data:)/i.test(rawSrc);

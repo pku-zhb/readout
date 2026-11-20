@@ -10,8 +10,8 @@ import type { LayoutSpec } from "./types";
 export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
     id: "cover",
-    name: "Flagship Cover",
-    description: "Full-bleed flagship report cover with title, subtitle, KPI strip, and metadata.",
+    name: "Cover",
+    description: "Full-bleed chromeless canvas (no header or footer).",
     slots: 1,
     cssClass: "ro-layout-cover",
     slotDims: [{ widthPx: 1168, heightPx: 640 }],
@@ -19,8 +19,8 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   },
   {
     id: "section",
-    name: "Chapter / Section Divider",
-    description: "Full-bleed chapter divider breaking long Readouts into clear thematic parts or appendix.",
+    name: "Section Divider",
+    description: "Full-bleed chromeless divider canvas (no header or footer).",
     slots: 1,
     cssClass: "ro-layout-section",
     slotDims: [{ widthPx: 1168, heightPx: 640 }],
@@ -28,60 +28,71 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   },
   {
     id: "single",
-    name: "Full-Width Single Exhibit",
-    description: "Single full-width chart, matrix, or table spanning 1184px.",
+    name: "Single Column",
+    description: "One full-width slot (1184px).",
     slots: 1,
     cssClass: "ro-layout-single",
-    slotDims: [{ widthPx: 1184, heightPx: 460 }],
+    slotDims: [{ widthPx: 1184, heightPx: 468 }],
+  },
+  {
+    id: "text-2col",
+    name: "Two-Column Text",
+    description: "Two equal reading columns (48.5% / 48.5%) separated by a vertical hairline.",
+    slots: 2,
+    cssClass: "ro-layout-text-2col",
+    slotDims: [
+      { widthPx: 572, heightPx: 468 },
+      { widthPx: 572, heightPx: 468 },
+    ],
   },
   {
     id: "split-60-40",
-    name: "Asymmetric 60 / 40 Split",
-    description: "Primary exhibit on left (61.5%) + analytical KPI/KV commentary rail on right (36%).",
+    name: "60 / 40 Split",
+    description: "Left slot 61.5%, right slot 36%.",
     slots: 2,
     cssClass: "ro-layout-split-60-40",
     slotDims: [
-      { widthPx: 728, heightPx: 460 },
-      { widthPx: 426, heightPx: 460 },
+      { widthPx: 728, heightPx: 468 },
+      { widthPx: 426, heightPx: 468 },
     ],
   },
   {
     id: "split-56-44",
-    name: "Asymmetric 56 / 44 Split",
-    description: "Balanced split for chart left (55.5%) + dense table, matrix, or BarList right (42%).",
+    name: "56 / 44 Split",
+    description: "Left slot 55.5%, right slot 42% (wide commentary, table, or exhibit column).",
     slots: 2,
     cssClass: "ro-layout-split-56-44",
     slotDims: [
-      { widthPx: 657, heightPx: 460 },
-      { widthPx: 497, heightPx: 460 },
+      { widthPx: 657, heightPx: 468 },
+      { widthPx: 497, heightPx: 468 },
     ],
   },
   {
     id: "split-50-50",
-    name: "Symmetric Two Columns",
-    description: "Equal 50 / 50 split for twin charts or before/after comparisons.",
+    name: "50 / 50 Split",
+    description: "Two equal columns (50% / 50%).",
     slots: 2,
     cssClass: "ro-layout-split-50-50",
     slotDims: [
-      { widthPx: 580, heightPx: 460 },
-      { widthPx: 580, heightPx: 460 },
+      { widthPx: 580, heightPx: 468 },
+      { widthPx: 580, heightPx: 468 },
     ],
   },
   {
     id: "split-40-60",
-    name: "Left Rail 40 / Right Exhibit 60",
-    description: "Thesis/KPI rail on left (36%) + wide chart/table on right (61.5%).",
+    name: "40 / 60 Split",
+    description: "Left slot 36%, right slot 61.5%.",
     slots: 2,
     cssClass: "ro-layout-split-40-60",
     slotDims: [
-      { widthPx: 426, heightPx: 460 },
-      { widthPx: 728, heightPx: 460 },
+      { widthPx: 426, heightPx: 468 },
+      { widthPx: 728, heightPx: 468 },
     ],
   },
   {
     id: "top-bottom",
-    name: "Stacked Top Main + Bottom Strip",
-    description: "Upper main zone (e.g. split or chart) + lower full-width mechanism flow or signpost strip.",
+    name: "Top + Bottom Strip",
+    description: "Full-width upper slot + full-width lower strip.",
     slots: 2,
     cssClass: "ro-layout-top-bottom",
     slotDims: [
@@ -91,8 +102,8 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   },
   {
     id: "asym-flow",
-    name: "60/40 Top + Full-Width Bottom Strip (3 Slots)",
-    description: "Slot 1: Left chart (61.5%) | Slot 2: Right rail (36%) | Slot 3: Full-width bottom flow/signpost strip.",
+    name: "60/40 Top + Bottom Strip",
+    description: "Slot 1 left (61.5%), slot 2 right (36%), slot 3 full-width bottom strip.",
     slots: 3,
     cssClass: "ro-layout-asym-flow",
     slotDims: [
@@ -103,33 +114,33 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   },
   {
     id: "pillars-3",
-    name: "Three Thesis Pillars",
-    description: "Three equal hairline-ruled vertical columns.",
+    name: "Three Columns",
+    description: "Three equal columns (381px each).",
     slots: 3,
     cssClass: "ro-layout-pillars-3",
     slotDims: [
-      { widthPx: 381, heightPx: 460 },
-      { widthPx: 381, heightPx: 460 },
-      { widthPx: 381, heightPx: 460 },
+      { widthPx: 381, heightPx: 468 },
+      { widthPx: 381, heightPx: 468 },
+      { widthPx: 381, heightPx: 468 },
     ],
   },
   {
     id: "pillars-4",
-    name: "Four Thesis Pillars",
-    description: "Four equal hairline-ruled executive summary columns.",
+    name: "Four Columns",
+    description: "Four equal narrow columns (284px each).",
     slots: 4,
     cssClass: "ro-layout-pillars-4",
     slotDims: [
-      { widthPx: 284, heightPx: 460 },
-      { widthPx: 284, heightPx: 460 },
-      { widthPx: 284, heightPx: 460 },
-      { widthPx: 284, heightPx: 460 },
+      { widthPx: 284, heightPx: 468 },
+      { widthPx: 284, heightPx: 468 },
+      { widthPx: 284, heightPx: 468 },
+      { widthPx: 284, heightPx: 468 },
     ],
   },
   {
     id: "bento-2x2",
-    name: "2×2 Analytical Grid",
-    description: "Four-quadrant 2×2 grid for multi-chart or multi-dimension comparison.",
+    name: "2×2 Grid",
+    description: "Four-quadrant 2×2 grid (580×222px each).",
     slots: 4,
     cssClass: "ro-layout-bento-2x2",
     slotDims: [
@@ -159,6 +170,6 @@ export function inferDefaultLayout(
   if (slotCount === 1) return "single";
   if (slotCount === 2) return "split-56-44";
   if (slotCount === 3) return "pillars-3";
-  if (slotCount === 4) return "pillars-4";
+  if (slotCount === 4) return "bento-2x2";
   return "single";
 }

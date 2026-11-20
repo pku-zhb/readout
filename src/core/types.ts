@@ -160,7 +160,7 @@ export interface ReadoutAST {
 }
 
 export interface Diagnostic {
-  severity: "ERROR" | "WARN";
+  severity: "ERROR" | "WARN" | "INFO";
   code: string;
   location: string;
   message: string;

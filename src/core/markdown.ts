@@ -1,9 +1,12 @@
 /**
- * Institutional Markdown & Inline Formatter for Readout.
- * - Immune to `$14.5/GB` currency false-positives.
- * - Supports pure-text semantic pill syntax: `[pos:Text]`, `[neg:Text]`, `[warn:Text]`, `[em:Text]`, `[navy:Text]`.
- * - Supports Obsidian wikilinks: `[[Note Name]]` or `[[Note Path|Display Label]]`.
- * - Supports table row modifiers in first cell: `[total] Label`, `[alert] Label`, `[pos] Label`, `[group] Section`.
+ * Markdown & Inline Formatter for Readout.
+ * - `$` is literal (no math auto-parsing, so `$14.5/GB` never breaks).
+ * - Inline badges: `[pos:Text]`, `[neg:Text]`, `[warn:Text]`, `[em:Text]`, `[navy:Text]`.
+ * - Inline emphasis numbers: `[num:Text]` or `[n:Text]`.
+ * - Obsidian wikilinks: `[[Note Name]]` or `[[Note Path|Display Label]]`.
+ * - Table header options: `[wrap]`, `[w:35%]`, or `[w:35% wrap]` at the start of a header cell.
+ * - Table row modifiers in first cell: `[total]`, `[alert]`, `[pos]`, `[group]`, `[muted]`.
+ * - Optional table footnote lines immediately following a table starting with `^ `.
  */
 
 export function escapeHtml(raw: string): string {
@@ -29,9 +32,14 @@ export function renderInline(raw: string): string {
   text = escapeHtml(text);
   text = text.replace(/\x00BR\x00/g, "<br>");
 
-  // Semantic pills: `[pos:A 级硬锚]`, `[neg:-28%]`, `[warn:待核]`, `[em:重点]`
+  // Semantic pills: `[pos:Text]`, `[neg:Text]`, `[warn:Text]`, `[em:Text]`, `[navy:Text]`
   text = text.replace(/\[(pos|neg|warn|em|navy):([^\]]+)\]/g, (_m, tone, label) => {
     return `<span class="ro-pill is-${tone}">${label}</span>`;
+  });
+
+  // Restrained inline number highlight: `[num:+20.5%]` or `[n:326]`
+  text = text.replace(/\[(?:num|n):([^\]]+)\]/g, (_m, val) => {
+    return `<span class="ro-num">${val}</span>`;
   });
 
   // Obsidian wikilinks: `[[target|alias]]` or `[[target]]`
@@ -58,7 +66,7 @@ function parseTableCells(rowLine: string): string[] {
   let trimmed = rowLine.trim();
   if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
   if (trimmed.endsWith("|")) trimmed = trimmed.slice(0, -1);
-  // Split on unescaped `|` (respecting `[[a|b]]` wikilinks!)
+  // Split on unescaped `|` (respecting `[[a|b]]` wikilinks)
   const out: string[] = [];
   let cur = "";
   let bracketDepth = 0;
@@ -91,6 +99,31 @@ function isTableSeparator(line: string): boolean {
   if (!trimmed.includes("|") || !trimmed.includes("-")) return false;
   const cells = parseTableCells(trimmed);
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
+}
+
+function parseHeaderMeta(raw: string): { text: string; wrap: boolean; widthPct?: number } {
+  let text = raw.trim();
+  let wrap = false;
+  let widthPct: number | undefined;
+  const m = /^\[([^\]]+)\]\s*(.*)$/.exec(text);
+  if (m) {
+    const tokens = m[1].trim().split(/\s+/);
+    let recognized = false;
+    for (const tok of tokens) {
+      if (tok.toLowerCase() === "wrap") {
+        wrap = true;
+        recognized = true;
+      } else {
+        const wm = /^w:(\d{1,2})%?$/i.exec(tok);
+        if (wm) {
+          widthPct = Number(wm[1]);
+          recognized = true;
+        }
+      }
+    }
+    if (recognized) text = m[2];
+  }
+  return { text, wrap, widthPct };
 }
 
 export function renderMarkdown(md: string): string {
@@ -158,7 +191,7 @@ export function renderMarkdown(md: string): string {
         superHeadHtml = `<tr class="row-superhead">${sth}</tr>`;
         i++;
       }
-      const headers = parseTableCells(lines[i]);
+      const headerMeta = parseTableCells(lines[i]).map(parseHeaderMeta);
       const aligns = parseTableCells(lines[i + 1]).map((c) => {
         if (c.startsWith(":") && c.endsWith(":")) return "center";
         if (c.endsWith(":")) return "right";
@@ -178,26 +211,41 @@ export function renderMarkdown(md: string): string {
             cells[0] = mod[2];
             if (kind === "group" && cells.slice(1).every((c) => !c)) {
               rowsHtml.push(
-                `<tr class="row-group"><td colspan="${headers.length}" class="col-left">${renderInline(cells[0])}</td></tr>`
+                `<tr class="row-group"><td colspan="${headerMeta.length}" class="col-left">${renderInline(cells[0])}</td></tr>`
               );
               i++;
               continue;
             }
           }
         }
-        const tds = headers.map((_h, colIdx) => {
+        const tds = headerMeta.map((meta, colIdx) => {
           const val = cells[colIdx] ?? "";
-          const al = aligns[colIdx] || (colIdx === 0 ? "left" : "right");
-          return `<td class="col-${al}">${renderInline(val)}</td>`;
+          const al = aligns[colIdx] || (colIdx === 0 || meta.wrap ? "left" : "right");
+          const cls = `col-${al}${meta.wrap ? " col-wrap" : ""}`;
+          return `<td class="${cls}">${renderInline(val)}</td>`;
         });
         rowsHtml.push(`<tr${rowClass}>${tds.join("")}</tr>`);
         i++;
       }
-      const ths = headers.map((h, colIdx) => {
-        const al = aligns[colIdx] || (colIdx === 0 ? "left" : "right");
-        return `<th class="col-${al}">${renderInline(h)}</th>`;
+      const ths = headerMeta.map((meta, colIdx) => {
+        const al = aligns[colIdx] || (colIdx === 0 || meta.wrap ? "left" : "right");
+        const cls = `col-${al}${meta.wrap ? " col-wrap" : ""}`;
+        const wAttr = meta.widthPct ? ` data-ro-w="${meta.widthPct}" style="width:${meta.widthPct}%;"` : "";
+        return `<th class="${cls}"${wAttr}>${renderInline(meta.text)}</th>`;
       });
-      html.push(`<table class="ro-table"><thead>${superHeadHtml}<tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
+      const hasExplicitWidths = headerMeta.some((m) => m.widthPct !== undefined);
+      const tableCls = `ro-table${hasExplicitWidths ? " is-fixed" : ""}`;
+      html.push(`<table class="${tableCls}"><thead>${superHeadHtml}<tr>${ths.join("")}</tr></thead><tbody>${rowsHtml.join("")}</tbody></table>`);
+
+      // Optional table footnote lines immediately after table starting with `^ `
+      const noteLines: string[] = [];
+      while (i < lines.length && /^\^\s+/.test(lines[i].trim())) {
+        noteLines.push(lines[i].trim().replace(/^\^\s+/, ""));
+        i++;
+      }
+      if (noteLines.length) {
+        html.push(`<div class="ro-table-note">${noteLines.map(renderInline).join("<br>")}</div>`);
+      }
       continue;
     }
 

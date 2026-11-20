@@ -2,11 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileReadout } from "../src/core/compiler";
-import { measurePages } from "../src/core/limits";
+import { fitPages, measurePages } from "../src/core/limits";
 import { parseReadout, validateReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
-import { lintStyle } from "../src/core/style";
 import { buildStandaloneHtml } from "../src/obsidian/exporter";
 
 const SAMPLE_READOUT = `---
@@ -199,18 +198,11 @@ Extra slot content
     expect(codes).toContain("FIELD_TYPE");
   });
 
-  test("style rules are opt-in warnings, separate from syntax validation", () => {
-    const readout = parseReadout(`---\nreadout: true\n---\n@layout: single\n\n- 这是一条非常非常非常非常非常非常非常非常非常非常长的要点，用来测试宽度限制是否生效\n`);
-    expect(validateReadout(readout).map((d) => d.code)).toEqual([]);
-    const codes = lintStyle(readout, { requireActionTitle: true, maxBulletWidth: 20, bannedPhrases: ["测试"] }).map((d) => d.code);
-    expect(codes).toContain("STYLE_MISSING_TITLE");
-    expect(codes).toContain("STYLE_BULLET_TOO_LONG");
-    expect(codes).toContain("STYLE_BANNED_PHRASE");
-  });
-
-  test("measurePages is self-contained so Doctor can serialize it", () => {
-    const fn = new Function(`return (${measurePages.toString()});`)();
-    expect(fn({ querySelectorAll: () => [] })).toEqual([]);
+  test("fitPages and measurePages are self-contained so Doctor and exports can serialize them", () => {
+    const fnMeasure = new Function(`return (${measurePages.toString()});`)();
+    expect(fnMeasure({ querySelectorAll: () => [] })).toEqual([]);
+    const fnFit = new Function(`return (${fitPages.toString()});`)();
+    expect(fnFit({ querySelectorAll: () => [] })).toEqual([]);
   });
 
   test("export inlines Plotly or uses the pinned CDN; nothing else touches the network", () => {
@@ -233,7 +225,7 @@ Extra slot content
 
   test("docs/plugin.md documents every diagnostic code", () => {
     const doc = readFileSync("docs/plugin.md", "utf8");
-    const sources = ["src/core/parser.ts", "src/core/limits.ts", "src/core/style.ts", "src/obsidian/view.ts", "cli/doctor.ts"];
+    const sources = ["src/core/parser.ts", "src/core/limits.ts", "src/obsidian/view.ts", "cli/doctor.ts"];
     const codes = new Set<string>();
     for (const f of sources) {
       for (const m of readFileSync(f, "utf8").matchAll(/(?:code: |err\()"([A-Z][A-Z0-9_]+)"/g)) codes.add(m[1]);
@@ -349,10 +341,139 @@ valFmt: "\${:.0f}"
     expect(compiled.pagesHtml[1]).toContain("row-superhead");
     expect(compiled.pagesHtml[1]).toContain("row-muted");
     expect(compiled.pagesHtml[1]).toContain('data-ro-src="05 Obsidian/Attachment/arch.png"');
+  });
 
-    // requireSource style check flags content pages missing @source, skips chromeless section
-    const noSrc = parseReadout(`---\nreadout: true\n---\n\`\`\`block:section\ntitle: Part 1\n\`\`\`\n---\n@layout: single\n## Missing source page\n- Bullet\n`);
-    const styleDiags = lintStyle(noSrc, { requireActionTitle: true, requireSource: true });
-    expect(styleDiags.map((d) => `${d.location}:${d.code}`)).toEqual(["P2 (L8):STYLE_MISSING_SOURCE"]);
+  test("supports new prose primitives, label-first metrics, table modifiers, chart notes, dual-axis separation, and neutral defaults", () => {
+    const md = `---
+readout: true
+---
+
+\`\`\`block:cover
+title: Clean Text Cover
+subtitle: No KPI strip required
+summary: Opening paragraph explaining the analytical question directly.
+\`\`\`
+
+---
+
+@layout: text-2col
+@takeaway[neg]: Margin contraction reflects temporary mix shift rather than pricing pressure.
+@source: [[Report|Primary Filing]] | As of Q3
+
+## Text-first layout with analysis, Q&A, and table modifiers
+
+\`\`\`block:analysis
+title: Key Drivers
+items:
+  - head: Cloud mix shift
+    body: Revenue rose [num:+22%] YoY while AI capex lifted depreciation.
+\`\`\`
+
+\`\`\`block:pillar
+title: Narrative Pillar
+body: Free text without requiring a standalone KPI card.
+\`\`\`
+
++++
+
+\`\`\`block:qa
+title: Call Q&A
+items:
+  - who: Analyst
+    q: Capex cadence for FY27?
+    a: Front-loaded in H1, moderating in H2.
+    note: Consistent with supplier orderbook.
+\`\`\`
+
+| [w:30% wrap] Segment | [w:20%] Rev | [w:50% wrap] Commentary |
+| :--- | ---: | :--- |
+| Cloud | $12.4B | Accelerated on GPU demand |
+^ Figures unaudited.
+
+---
+
+@layout: split-50-50
+
+## Dual-axis band separation, chart notes, and label-first KPIs
+
+\`\`\`chart:dual-axis
+title: Revenue & Margin
+x: [Q1, Q2, Q3, Q4]
+bars:
+  - { name: Revenue, y: [100, 115, 130, 145] }
+line: { name: Margin, y: [18, 20, 19, 22] }
+notes:
+  - { x: Q3, y: 130, text: "Peak promo", ay: -28 }
+\`\`\`
+
++++
+
+\`\`\`block:kpis
+cols: 2
+items:
+  - { label: Revenue Growth, value: "+22%", delta: "+4pp QoQ", tone: pos }
+  - ["$14.5", Legacy Tuple Label, em]
+\`\`\`
+
+---
+
+Slot 1
++++
+Slot 2
++++
+Slot 3
++++
+Slot 4
+`;
+
+    const ast = parseReadout(md);
+    // 4-slot default layout is bento-2x2 (not pillars-4)
+    expect(ast.pages[3].layoutId).toBe("bento-2x2");
+    // Wikilink pipe in @source is preserved
+    expect(ast.pages[1].sourceLeft).toBe("[[Report|Primary Filing]]");
+    expect(ast.pages[1].sourceRight).toBe("As of Q3");
+    // No injected Chinese default tag on @takeaway[neg]
+    expect(ast.pages[1].takeaway?.tag).toBe("");
+
+    const compiled = compileReadout(ast);
+    expect(compiled.diagnostics).toEqual([]);
+
+    // Cover without kpis renders summary and no empty kpis grid
+    expect(compiled.pagesHtml[0]).toContain("ro-cover-summary");
+    expect(compiled.pagesHtml[0]).not.toContain("ro-cover-kpis");
+
+    // Text primitives, inline [num:...], table wrap/width/footnote, no injected Chinese "资料来源：" or "风险 / 瓶颈"
+    const p2 = compiled.pagesHtml[1];
+    expect(p2).toContain("ro-layout-text-2col");
+    expect(p2).toContain("ro-analysis-item");
+    expect(p2).toContain("ro-num");
+    expect(p2).toContain("ro-pillar-body");
+    expect(p2).not.toContain("ro-bigval");
+    expect(p2).toContain("ro-qa-who");
+    expect(p2).toContain("ro-table is-fixed");
+    expect(p2).toContain('data-ro-w="30"');
+    expect(p2).toContain("col-wrap");
+    expect(p2).toContain("ro-table-note");
+    expect(p2).not.toContain("资料来源：");
+    expect(p2).not.toContain("ro-sowhat-tag");
+
+    // Label-first KPIs render label before value for both object and legacy tuple formats
+    const p3 = compiled.pagesHtml[2];
+    expect(p3.indexOf("Revenue Growth")).toBeLessThan(p3.indexOf("+22%"));
+    expect(p3.indexOf("Legacy Tuple Label")).toBeLessThan(p3.indexOf("$14.5"));
+
+    // Dual-axis upper/lower band separation & chart notes annotation
+    const dual = compiled.charts[0].spec;
+    expect(dual.layout.yaxis.range[1]).toBeGreaterThan(145 * 1.8);
+    expect(dual.layout.yaxis2.range[0]).toBeLessThan(18);
+    expect(dual.layout.annotations.some((a: any) => a.text === "Peak promo")).toBe(true);
+
+    // Generated reference has schemas and slot capacities, and no fenced YAML example blocks
+    const ref = renderComponentReference();
+    expect(ref).toContain("text-2col");
+    expect(ref).toContain("block:analysis");
+    expect(ref).toContain("block:qa");
+    expect(ref).toContain("Capacity");
+    expect(ref).not.toContain("```yaml");
   });
 });

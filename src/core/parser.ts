@@ -92,11 +92,21 @@ function parseAgentYaml(rawYaml: string): any {
   return YAML.parse(normalized) ?? {};
 }
 
-function defaultTagForTone(tone: Tone): string {
-  if (tone === "neg") return "风险 / 瓶颈";
-  if (tone === "pos") return "核心验证";
-  if (tone === "warn") return "关键观察";
-  return "核心推论";
+/** Split a directive value on `|` outside `[[wikilink|alias]]`. */
+function splitDirectivePipe(val: string): [string, string | undefined] {
+  let depth = 0;
+  for (let i = 0; i < val.length; i++) {
+    if (val[i] === "[" && val[i + 1] === "[") {
+      depth++;
+      i++;
+    } else if (val[i] === "]" && val[i + 1] === "]" && depth > 0) {
+      depth--;
+      i++;
+    } else if (val[i] === "|" && depth === 0) {
+      return [val.slice(0, i).trim(), val.slice(i + 1).trim() || undefined];
+    }
+  }
+  return [val.trim(), undefined];
 }
 
 export function parseReadout(rawMarkdown: string): ReadoutAST {
@@ -205,9 +215,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         continue;
       }
       if (key === "tracker") {
-        const parts = val.split("|").map((s) => s.trim());
-        trackerLeft = parts[0];
-        trackerRight = parts[1];
+        [trackerLeft, trackerRight] = splitDirectivePipe(val);
         continue;
       }
       if (key === "subtitle") {
@@ -215,9 +223,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         continue;
       }
       if (key === "source") {
-        const parts = val.split("|").map((s) => s.trim());
-        sourceLeft = parts[0];
-        sourceRight = parts[1];
+        [sourceLeft, sourceRight] = splitDirectivePipe(val);
         continue;
       }
       if (key === "takeaway" || key === "sowhat") {
@@ -235,7 +241,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         }
         takeaway = {
           tone,
-          tag: customTag || defaultTagForTone(tone),
+          tag: customTag,
           text: val.trim(),
         };
         continue;
@@ -449,8 +455,7 @@ function validateFields(
 }
 
 /**
- * Strict DSL validation: everything here is a contract violation of the documented syntax.
- * Writing-style preferences (titles, wording, density) live in `style.ts` and are opt-in.
+ * Strict DSL validation: contract violations of the documented syntax.
  */
 export function validateReadout(readout: ReadoutAST): Diagnostic[] {
   ensureBuiltinsRegistered();

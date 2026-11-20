@@ -6,13 +6,19 @@ const FMT_DESC = "Number format: `{:.Nf}` with optional literal prefix/suffix, e
 const RANGE_TYPE = "[min, max]";
 
 const CHART_COMMON: FieldSpec[] = [
-  { key: "title", kind: "string", type: "string", desc: "Exhibit header above the chart." },
-  { key: "unit", kind: "string", type: "string", desc: "Unit note, right-aligned in the exhibit header." },
+  { key: "title", kind: "string", type: "string", desc: "Optional header label above the chart." },
+  { key: "unit", kind: "string", type: "string", desc: "Optional unit note, right-aligned in the header." },
   {
     key: "height",
     kind: "number",
     type: "px",
-    desc: "Plot height override. Default fills the slot (minus header and `@takeaway` strip); minimum 180.",
+    desc: "Plot height override. Default fills available slot height; minimum 180.",
+  },
+  {
+    key: "notes",
+    kind: "list",
+    type: "{ x, y?, text, ax?, ay?, color? }[]",
+    desc: "Optional in-chart callout annotations anchored to data coordinates.",
   },
 ];
 
@@ -33,7 +39,8 @@ function buildBasePlotly(
   ctx: RenderContext,
   title?: string,
   unit?: string,
-  heightOverride?: number
+  heightOverride?: number,
+  notes?: any[]
 ): CompiledPlotlySpec {
   const pal = ctx.theme.chartPalette;
   const tok = ctx.theme.tokens;
@@ -46,6 +53,49 @@ function buildBasePlotly(
     180,
     heightOverride ? Number(heightOverride) : perVisualBudget - headerDeduct
   );
+
+  const extraAnnotations: any[] = [];
+  if (Array.isArray(notes) && notes.length > 0) {
+    notes.forEach((n, idx) => {
+      if (!n || n.text === undefined) return;
+      let yVal = n.y;
+      if (yVal === undefined && n.x !== undefined) {
+        for (const tr of traces) {
+          if (Array.isArray(tr.x) && Array.isArray(tr.y)) {
+            const pos = tr.x.findIndex((xv: any) => String(xv) === String(n.x));
+            if (pos >= 0 && tr.y[pos] !== null && tr.y[pos] !== undefined) {
+              yVal = Number(tr.y[pos]);
+              break;
+            }
+          }
+        }
+      }
+      if (yVal === undefined) return;
+      extraAnnotations.push({
+        x: n.x,
+        y: Number(yVal),
+        text: String(n.text),
+        showarrow: true,
+        arrowhead: 2,
+        arrowsize: 0.8,
+        arrowwidth: 1.2,
+        arrowcolor: n.color || pal.axisColor,
+        ax: n.ax !== undefined ? Number(n.ax) : idx % 2 === 0 ? 0 : 28,
+        ay: n.ay !== undefined ? Number(n.ay) : -32 - (idx % 2) * 14,
+        bgcolor: pal.badgeBg,
+        bordercolor: n.color || pal.gridColor,
+        borderwidth: 1,
+        borderpad: 3,
+        font: { size: 10.5, color: n.color || pal.textColor },
+      });
+    });
+  }
+  if (extraAnnotations.length > 0) {
+    layoutOverrides = {
+      ...layoutOverrides,
+      annotations: [...(layoutOverrides.annotations || []), ...extraAnnotations],
+    };
+  }
 
   const legendNames: string[] = [];
   let hasOutsideLabels = Boolean(layoutOverrides.annotations?.length);
@@ -174,7 +224,7 @@ function fmtNum(val: number, fmt?: string): string {
 export const BUILTIN_CHARTS: ChartSpec[] = [
   {
     id: "waterfall",
-    summary: "Think-Cell attribution waterfall bridge (`start` / `delta` / `total`) with optional ceiling/floor line.",
+    summary: "Waterfall bridge (`start` / `delta` / `total`) with optional horizontal reference line.",
     fields: [
       ...CHART_COMMON,
       {
@@ -233,7 +283,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
 
       const ref = data?.ceiling || data?.refLine;
       const maxPeak = Math.max(...peaks, ref ? Number(ref.y) : 0, 1);
-      const yRange = data?.yRange || [0, Number((maxPeak * 1.22).toFixed(2))];
+      const yRange = data?.yRange || [0, Number((maxPeak * 1.26).toFixed(2))];
 
       const trace = {
         type: "waterfall",
@@ -267,17 +317,21 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           line: { color: rc, width: 2, dash: "dash" },
         });
         if (ref.label) {
+          const leftNear = peaks.slice(0, Math.max(1, Math.ceil(peaks.length / 2))).some((p) => Math.abs(p - ry) < maxPeak * 0.14);
+          const rightNear = peaks.slice(Math.floor(peaks.length / 2)).some((p) => Math.abs(p - ry) < maxPeak * 0.14);
+          const placeRight = leftNear && !rightNear;
           annotations.push({
             xref: "paper",
-            x: 0.01,
-            xanchor: "left",
+            x: placeRight ? 0.99 : 0.01,
+            xanchor: placeRight ? "right" : "left",
             yref: "y",
             y: ry,
             yanchor: "bottom",
-            yshift: 4,
+            yshift: leftNear && rightNear ? 18 : 6,
             text: `<b>${ref.label}</b>`,
             showarrow: false,
             bgcolor: pal.badgeBg,
+            borderpad: 2,
             font: { size: 10.5, color: rc },
           });
         }
@@ -289,13 +343,14 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
   {
     id: "stacked-combo",
-    summary: "Think-Cell stacked column with auto stack totals, suppressed tiny slivers, and pill-backed line overlay.",
+    summary: "Stacked vertical columns with optional total labels and overlay line.",
     fields: [
       ...CHART_COMMON,
       { key: "x", kind: "list", required: true, type: "string[]", desc: "Category axis labels." },
@@ -404,13 +459,14 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
   {
     id: "dual-axis",
-    summary: "Grouped column (left axis) + non-overlapping upper-band secondary line (right axis).",
+    summary: "Grouped column chart (left axis, lower band) paired with a secondary line (right axis, upper band).",
     fields: [
       ...CHART_COMMON,
       { key: "x", kind: "list", required: true, type: "string[]", desc: "Category axis labels." },
@@ -419,22 +475,30 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         key: "line",
         kind: "map",
         type: `{ name, y: number[], color?, dash?: ${LINE_DASH}, suffix?, text?: string[] }`,
-        desc: "Right-axis line kept in the upper band. `suffix` defaults to `%`.",
+        desc: "Right-axis line positioned in the upper band to stay clear of bar labels. `suffix` defaults to `%`.",
       },
       { key: "barFmt", kind: "string", type: FMT_TYPE, desc: `Bar label format. ${FMT_DESC}` },
-      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Left axis range." },
-      { key: "y2Range", kind: "list", type: RANGE_TYPE, desc: "Right axis range." },
+      { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Left axis range override." },
+      { key: "y2Range", kind: "list", type: RANGE_TYPE, desc: "Right axis range override." },
     ],
-    example: `title: HBM 供需对比与晶圆消耗占比\nunit: 左轴：EB｜右轴：%\nx: [2025A, 2026E, 2027E]\nbars:\n  - { name: 需求, y: [2.08, 3.61, 5.99] }\n  - { name: 供给, y: [2.30, 3.54, 4.85] }\nline:\n  name: 晶圆占比\n  y: [19, 22, 27]\n  suffix: "%"`,
+    example: `x: [Q1, Q2, Q3]\nbars:\n  - { name: Series A, y: [20, 30, 45] }\nline:\n  name: Ratio\n  y: [18, 22, 27]\n  suffix: "%"`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
       const pal = ctx.theme.chartPalette;
-      const x: string[] = data?.x || [];
-      const bars: any[] = data?.bars || [];
+      const x: string[] = Array.isArray(data?.x) ? data.x : [];
+      const bars: any[] = Array.isArray(data?.bars) ? data.bars : [];
       const line = data?.line;
 
-      const maxBar = Math.max(1, ...bars.flatMap((b) => (b.y || []).map(Number)));
-      const yRange = data?.yRange || [0, Number((maxBar * (line ? 1.48 : 1.22)).toFixed(2))];
+      const allBars = bars.flatMap((b) => (b.y || []).map(Number));
+      const maxBar = Math.max(1, ...allBars);
+      const minBar = Math.min(0, ...allBars);
+      const hasLine = Boolean(line && Array.isArray(line.y) && line.y.length > 0);
+      // Lower-band placement for bars when a secondary line is present so line & bars cannot collide.
+      const yRange =
+        data?.yRange || [
+          minBar < 0 ? Number((minBar * 1.18).toFixed(2)) : 0,
+          Number((maxBar * (hasLine ? 1.95 : 1.22)).toFixed(2)),
+        ];
       const cols = [tok.secondary, tok.pos, tok.primary];
 
       const traces: any[] = bars.map((b, idx) => {
@@ -448,23 +512,28 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           marker: { color: col },
           text: b.text || ys.map((v: number) => fmtNum(v, data?.barFmt)),
           textposition: "outside",
-          textfont: { size: 10.5, color: col },
+          textfont: { size: 10.5, color: pal.textColor },
           hovertemplate: `%{x}<br>${b.name}: %{y}<extra></extra>`,
         };
       });
 
       const layout: Record<string, any> = { barmode: "group", yaxis: { range: yRange } };
-      if (line && Array.isArray(line.y)) {
+      if (hasLine) {
         const lc = line.color || tok.neg;
         const lys = line.y.map(Number);
         const suf = line.suffix ?? "%";
         const minL = Math.min(...lys);
         const maxL = Math.max(...lys);
-        const spanL = Math.max(maxL - minL, maxL * 0.25, 1);
+        const spanL = Math.max(maxL - minL, Math.abs(maxL) * 0.25, 1);
+        // Upper-band placement: push line bottom well above the bar band (bars occupy ~0..51% height).
+        const autoY2: [number, number] = [
+          Number((minL - spanL * 1.7).toFixed(2)),
+          Number((maxL + spanL * 0.45).toFixed(2)),
+        ];
         layout.yaxis2 = {
           overlaying: "y",
           side: "right",
-          range: data?.y2Range || [0, Number((maxL + spanL * 0.35).toFixed(1))],
+          range: data?.y2Range || autoY2,
           ticksuffix: suf,
         };
         traces.push({
@@ -474,8 +543,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           yaxis: "y2",
           x,
           y: lys,
-          line: { color: lc, width: 2.5, dash: line.dash || "dot" },
-          marker: { size: 7.5, color: lc, line: { color: pal.plotBg, width: 1.5 } },
+          line: { color: lc, width: 2.4, dash: line.dash || "dot" },
+          marker: { size: 7, color: lc, line: { color: pal.plotBg, width: 1.5 } },
           text: line.text || lys.map((v: number) => `${v}${suf}`),
           textposition: "top center",
           textfont: { size: 10.5, color: lc },
@@ -483,12 +552,12 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         });
       }
 
-      return buildBasePlotly(traces, layout, ctx, data?.title, data?.unit, data?.height);
+      return buildBasePlotly(traces, layout, ctx, data?.title, data?.unit, data?.height, data?.notes);
     },
   },
   {
     id: "football-field",
-    summary: "IB Valuation / Price-Band floating horizontal range bars with actual/spot markers and reference line.",
+    summary: "Floating horizontal range bars with optional point markers and vertical reference line.",
     fields: [
       ...CHART_COMMON,
       {
@@ -531,7 +600,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
 
       const traces: any[] = [
         {
-          name: data?.rangeName || "估值 / 合约区间",
+          name: data?.rangeName || "Range",
           type: "bar",
           orientation: "h",
           y: labels,
@@ -570,7 +639,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       const act = rev.filter((r) => r.actual !== undefined);
       if (act.length) {
         traces.push({
-          name: data?.actualName || "中枢 / 当前实绩",
+          name: data?.actualName || "Actual",
           type: "scatter",
           mode: "markers",
           y: act.map((r) => r.label),
@@ -582,7 +651,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       const spt = rev.filter((r) => r.spot !== undefined);
       if (spt.length) {
         traces.push({
-          name: data?.spotName || "现货 / 边界锚",
+          name: data?.spotName || "Spot",
           type: "scatter",
           mode: "markers",
           y: spt.map((r) => r.label),
@@ -633,30 +702,31 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
   {
     id: "scenario-fan",
-    summary: "Historical solid actuals branching into Bull / Base / Bear shaded forecast corridor.",
+    summary: "Historical line branching into high / base / low forecast paths with shaded corridor.",
     fields: [
       ...CHART_COMMON,
       { key: "x", kind: "list", required: true, type: "string[]", desc: "Period labels." },
       { key: "hist", kind: "list", required: true, type: "(number | null)[]", desc: "Actuals; `null` after the last actual." },
-      { key: "bull", kind: "list", required: true, type: "(number | null)[]", desc: "Bull path; start at the last actual point." },
+      { key: "bull", kind: "list", required: true, type: "(number | null)[]", desc: "Upper path; start at the last actual point." },
       { key: "base", kind: "list", required: true, type: "(number | null)[]", desc: "Base path; start at the last actual point." },
-      { key: "bear", kind: "list", required: true, type: "(number | null)[]", desc: "Bear path; the bull–bear corridor is shaded." },
+      { key: "bear", kind: "list", required: true, type: "(number | null)[]", desc: "Lower path; the upper–lower corridor is shaded." },
       { key: "extra", kind: "map", type: `{ name, y: (number | null)[], color?, dash?: ${LINE_DASH} }`, desc: "Optional comparison series." },
       { key: "valFmt", kind: "string", type: FMT_TYPE, desc: `Point and endpoint label format. Default \`"\${:.1f}"\`. ${FMT_DESC}` },
       { key: "tickprefix", kind: "string", type: "string", desc: "Y-axis tick prefix. Default `$`; set `\"\"` for none." },
       { key: "yRange", kind: "list", type: RANGE_TYPE, desc: "Y-axis range." },
-      { key: "histName", kind: "string", type: "string", desc: "Legend name. Default `历史实绩`." },
-      { key: "bullName", kind: "string", type: "string", desc: "Legend name. Default `多头情景`." },
-      { key: "baseName", kind: "string", type: "string", desc: "Legend name. Default `基准路径`." },
-      { key: "bearName", kind: "string", type: "string", desc: "Legend name. Default `空头情景`." },
+      { key: "histName", kind: "string", type: "string", desc: "Legend name. Default `History`." },
+      { key: "bullName", kind: "string", type: "string", desc: "Legend name. Default `Bull`." },
+      { key: "baseName", kind: "string", type: "string", desc: "Legend name. Default `Base`." },
+      { key: "bearName", kind: "string", type: "string", desc: "Legend name. Default `Bear`." },
     ],
-    example: `title: 混合均价多空扇形走廊\nunit: USD / GB\nx: [2024A, 2025A, 2026E, 2027E, 2028E]\nhist: [2.8, 4.0, 15.1, null, null]\nbull: [null, null, 15.1, 20.0, 19.5]\nbase: [null, null, 15.1, 16.5, 11.5]\nbear: [null, null, 15.1, 13.5, 6.4]`,
+    example: `x: [24A, 25A, 26E, 27E]\nhist: [2.8, 4.0, null, null]\nbull: [null, 4.0, 6.0, 7.5]\nbase: [null, 4.0, 5.0, 5.5]\nbear: [null, 4.0, 3.8, 3.2]`,
     compile(data, ctx) {
       const tok = ctx.theme.tokens;
       const pal = ctx.theme.chartPalette;
@@ -666,6 +736,10 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       const base = data?.base || [];
       const bear = data?.bear || [];
       const fmt = data?.valFmt || "${:.1f}";
+      const bullLbl = data?.bullName || "Bull";
+      const baseLbl = data?.baseName || "Base";
+      const bearLbl = data?.bearName || "Bear";
+      const histLbl = data?.histName || "History";
 
       const nums = [...hist, ...bull, ...base, ...bear, ...(data?.extra?.y || [])].filter(
         (v) => v !== null && v !== undefined
@@ -675,7 +749,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
 
       const traces: any[] = [
         {
-          name: data?.bullName || "多头情景",
+          name: bullLbl,
           type: "scatter",
           mode: "lines+markers",
           x,
@@ -684,7 +758,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           marker: { size: 6, color: tok.pos },
         },
         {
-          name: data?.bearName || "空头情景",
+          name: bearLbl,
           type: "scatter",
           mode: "lines+markers",
           x,
@@ -695,7 +769,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           marker: { size: 6, color: tok.neg },
         },
         {
-          name: data?.baseName || "基准路径",
+          name: baseLbl,
           type: "scatter",
           mode: "lines+markers",
           x,
@@ -704,7 +778,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
           marker: { size: 7.5, color: tok.secondary },
         },
         {
-          name: data?.histName || "历史实绩",
+          name: histLbl,
           type: "scatter",
           mode: "lines+markers+text",
           x,
@@ -720,7 +794,7 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       if (data?.extra && Array.isArray(data.extra.y)) {
         const ec = data.extra.color || tok.warn;
         traces.push({
-          name: data.extra.name || "对比序列",
+          name: data.extra.name || "Comparison",
           type: "scatter",
           mode: "lines+markers",
           x,
@@ -733,9 +807,9 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       const annotations: any[] = [];
       const lastX = x[x.length - 1];
       for (const [lbl, arr, col] of [
-        ["多头", bull, tok.pos],
-        ["基准", base, tok.secondary],
-        ["空头", bear, tok.neg],
+        [bullLbl, bull, tok.pos],
+        [baseLbl, base, tok.secondary],
+        [bearLbl, bear, tok.neg],
       ] as const) {
         const lastV = arr[arr.length - 1];
         if (lastV !== null && lastV !== undefined) {
@@ -757,7 +831,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -851,7 +926,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -951,7 +1027,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -1054,7 +1131,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -1129,9 +1207,9 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
       const hasGroups = pts.some((p) => p.group);
       const traces: any[] = [];
       if (hasGroups) {
-        const groups = Array.from(new Set(pts.map((p) => p.group || "其他")));
+        const groups = Array.from(new Set(pts.map((p) => p.group || "Other")));
         groups.forEach((g, idx) => {
-          const sub = pts.filter((p) => (p.group || "其他") === g);
+          const sub = pts.filter((p) => (p.group || "Other") === g);
           const col = pal.colorway[idx % pal.colorway.length];
           traces.push({
             name: g,
@@ -1302,7 +1380,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -1390,7 +1469,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },
@@ -1415,7 +1495,8 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
         ctx,
         data?.title,
         data?.unit,
-        data?.height
+        data?.height,
+        data?.notes
       );
     },
   },

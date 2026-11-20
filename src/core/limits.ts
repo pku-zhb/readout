@@ -10,6 +10,199 @@ export interface PageMeasure {
   chromeless: boolean;
   heightPx: number;
   widthPx: number;
+  fitStep?: number;
+  continuations?: number;
+}
+
+/**
+ * Auto-fit overflowing content pages in place (DOM):
+ *   1. Step body/table typography down through discrete steps (data-ro-fit-step="1", "2") with a floor.
+ *   2. If a page still exceeds 720px, split trailing splittable blocks/rows onto full-width
+ *      continuation pages (repeating header & footer, repeating table thead), labeling `P5 (1/2)`, `P5 (2/2)`.
+ *
+ * Self-contained so Doctor and standalone HTML exports can serialize it via `.toString()`.
+ */
+export function fitPages(root: ParentNode): { label: string; fitStep: number; continuations: number }[] {
+  const MAX_H = 722;
+  const FOOTER_RESERVE = 40;
+  const MAX_CONT = 4;
+  const reports: { label: string; fitStep: number; continuations: number }[] = [];
+
+  const measureSec = (sec: HTMLElement): number => {
+    const chromeless = sec.classList.contains("is-chromeless");
+    const prevH = sec.style.height;
+    const prevMin = sec.style.minHeight;
+    sec.style.height = "auto";
+    sec.style.minHeight = "720px";
+    let maxBottom = 0;
+    const parts = chromeless ? ".ro-workspace" : ".ro-header, .ro-workspace, .ro-sowhat";
+    for (const child of Array.from(sec.querySelectorAll(parts)) as HTMLElement[]) {
+      if (child.parentElement !== sec || child.offsetHeight <= 0) continue;
+      maxBottom = Math.max(maxBottom, child.offsetTop + child.offsetHeight);
+    }
+    sec.style.height = prevH;
+    sec.style.minHeight = prevMin;
+    return Math.round(chromeless ? maxBottom : maxBottom + FOOTER_RESERVE);
+  };
+
+  const makeContinuation = (srcShell: HTMLElement, srcSec: HTMLElement, baseLabel: string, partIdx: number): { shell: HTMLElement; sec: HTMLElement; slot: HTMLElement } => {
+    const shell = document.createElement("div");
+    shell.className = "ro-page-shell";
+    const sec = document.createElement("section");
+    sec.className = "ro-page is-continuation";
+    sec.setAttribute("data-page", `${baseLabel} (${partIdx})`);
+    sec.setAttribute("data-origin-page", baseLabel);
+    const step = srcSec.getAttribute("data-ro-fit-step");
+    if (step) sec.setAttribute("data-ro-fit-step", step);
+    const header = srcSec.querySelector(":scope > .ro-header");
+    if (header) sec.appendChild(header.cloneNode(true));
+    const ws = document.createElement("div");
+    ws.className = "ro-workspace ro-layout-single";
+    const slot = document.createElement("div");
+    slot.className = "ro-slot ro-slot-1";
+    ws.appendChild(slot);
+    sec.appendChild(ws);
+    const footer = srcSec.querySelector(":scope > .ro-footer");
+    if (footer) sec.appendChild(footer.cloneNode(true));
+    shell.appendChild(sec);
+    srcShell.parentNode?.insertBefore(shell, srcShell.nextSibling);
+    return { shell, sec, slot };
+  };
+
+  const extractOverflowFromSlot = (srcSec: HTMLElement, targetSlot: HTMLElement): boolean => {
+    const slots = Array.from(srcSec.querySelectorAll(":scope > .ro-workspace > .ro-slot")) as HTMLElement[];
+    if (!slots.length) return false;
+    // Pick the slot whose bottom extends furthest down
+    let tallest = slots[0];
+    let tallestBottom = 0;
+    for (const sl of slots) {
+      const b = sl.offsetTop + sl.offsetHeight;
+      if (b > tallestBottom) {
+        tallestBottom = b;
+        tallest = sl;
+      }
+    }
+    const movedNodes: HTMLElement[] = [];
+    const popOne = (): boolean => {
+      // 1. Try splitting a trailing multi-item container inside the slot (table rows, analysis/qa/kv items, md blocks)
+      const kids = Array.from(tallest.children) as HTMLElement[];
+      if (!kids.length) return false;
+      const last = kids[kids.length - 1];
+      const table = last.matches("table.ro-table") ? last : (last.querySelector("table.ro-table") as HTMLElement | null);
+      if (table) {
+        const tbody = table.querySelector("tbody");
+        const rows = tbody ? (Array.from(tbody.children) as HTMLElement[]) : [];
+        if (rows.length > 1) {
+          let contTable = targetSlot.querySelector("table.ro-table.is-cont") as HTMLElement | null;
+          if (!contTable) {
+            contTable = table.cloneNode(false) as HTMLElement;
+            contTable.classList.add("is-cont");
+            const thead = table.querySelector("thead");
+            if (thead) contTable.appendChild(thead.cloneNode(true));
+            contTable.appendChild(document.createElement("tbody"));
+            targetSlot.insertBefore(contTable, targetSlot.firstChild);
+          }
+          const contBody = contTable.querySelector("tbody")!;
+          const row = rows[rows.length - 1];
+          contBody.insertBefore(row, contBody.firstChild);
+          return true;
+        }
+      }
+      const listContainer =
+        last.matches(".ro-analysis, .ro-qa, .ro-kv, .ro-md")
+          ? last
+          : (last.querySelector(".ro-analysis, .ro-qa, .ro-kv") as HTMLElement | null);
+      if (listContainer && listContainer.children.length > 1) {
+        const cls = listContainer.className;
+        let contBox = targetSlot.querySelector(`.${cls.split(" ")[0]}.is-cont`) as HTMLElement | null;
+        if (!contBox) {
+          contBox = document.createElement("div");
+          contBox.className = `${cls} is-cont`;
+          targetSlot.insertBefore(contBox, targetSlot.firstChild);
+        }
+        const item = listContainer.lastElementChild as HTMLElement;
+        contBox.insertBefore(item, contBox.firstChild);
+        return true;
+      }
+      if (kids.length > 1) {
+        movedNodes.unshift(last);
+        targetSlot.insertBefore(last, targetSlot.firstChild);
+        return true;
+      }
+      return false;
+    };
+
+    let movedAny = false;
+    let guard = 0;
+    while (measureSec(srcSec) > MAX_H && guard++ < 80) {
+      if (!popOne()) break;
+      movedAny = true;
+    }
+    return movedAny;
+  };
+
+  const originalShells = Array.from(root.querySelectorAll(".ro-page-shell")) as HTMLElement[];
+  for (const shell of originalShells) {
+    const sec = shell.querySelector("section.ro-page") as HTMLElement | null;
+    if (!sec || sec.classList.contains("is-chromeless")) continue;
+    const baseLabel = sec.getAttribute("data-page") || "P";
+    let fitStep = 0;
+    let continuations = 0;
+
+    if (measureSec(sec) > MAX_H) {
+      for (const step of [1, 2]) {
+        sec.setAttribute("data-ro-fit-step", String(step));
+        fitStep = step;
+        if (measureSec(sec) <= MAX_H) break;
+      }
+    }
+
+    if (measureSec(sec) > MAX_H) {
+      const chain: { shell: HTMLElement; sec: HTMLElement }[] = [{ shell, sec }];
+      let cur = chain[0];
+      while (measureSec(cur.sec) > MAX_H && continuations < MAX_CONT) {
+        const next = makeContinuation(cur.shell, cur.sec, baseLabel, continuations + 2);
+        const moved = extractOverflowFromSlot(cur.sec, next.slot);
+        if (!moved) {
+          next.shell.remove();
+          break;
+        }
+        continuations++;
+        chain.push({ shell: next.shell, sec: next.sec });
+        cur = next;
+      }
+      if (continuations > 0) {
+        const totalParts = chain.length;
+        chain.forEach((item, idx) => {
+          item.sec.setAttribute("data-page", `${baseLabel} (${idx + 1}/${totalParts})`);
+          const tr = item.sec.querySelector(".ro-tracker-r");
+          if (tr) {
+            tr.textContent = tr.textContent ? `${tr.textContent} · ${idx + 1}/${totalParts}` : `${idx + 1}/${totalParts}`;
+          }
+        });
+      }
+    }
+
+    if (fitStep > 0 || continuations > 0) {
+      sec.setAttribute("data-ro-fit-report", `${fitStep}:${continuations}`);
+      reports.push({ label: baseLabel, fitStep, continuations });
+    }
+  }
+
+  // Re-index all shells and page numbers cleanly if any continuation pages were added
+  const allShells = Array.from(root.querySelectorAll(".ro-page-shell")) as HTMLElement[];
+  const total = allShells.length;
+  allShells.forEach((sh, i) => {
+    sh.setAttribute("data-index", String(i));
+    const sec = sh.querySelector("section.ro-page");
+    if (sec) {
+      sec.setAttribute("data-index", String(i));
+      const pn = sec.querySelector(".ro-pagenum");
+      if (pn) pn.textContent = `${i + 1} / ${total}`;
+    }
+  });
+
+  return reports;
 }
 
 /**
@@ -18,9 +211,6 @@ export interface PageMeasure {
  * Shared by the Obsidian view and the CLI Doctor so both apply one rule. Doctor serializes
  * this function with `Function.prototype.toString()` and runs it inside Obsidian, so it must
  * stay self-contained: no references to imports or module-level identifiers.
- *
- * Measurement temporarily releases the fixed 720px height so content can grow, then reads
- * layout offsets (unaffected by the view's CSS `transform: scale`).
  */
 export function measurePages(root: ParentNode): PageMeasure[] {
   const FOOTER_RESERVE = 40;
@@ -41,28 +231,50 @@ export function measurePages(root: ParentNode): PageMeasure[] {
     const widthPx = Math.round(sec.scrollWidth);
     sec.style.height = prevHeight;
     sec.style.minHeight = prevMin;
+    const rep = (sec.getAttribute("data-ro-fit-report") || "").split(":");
+    const fitStep = rep[0] ? Number(rep[0]) : 0;
+    const continuations = rep[1] ? Number(rep[1]) : 0;
     out.push({
       label: sec.getAttribute("data-page") || "Page",
       chromeless,
       heightPx: Math.round(chromeless ? maxBottom : maxBottom + FOOTER_RESERVE),
       widthPx,
+      fitStep,
+      continuations,
     });
   }
   return out;
 }
 
-/** Convert page measurements into the canonical overflow diagnostics (ERROR in every consumer). */
+/** Convert page measurements into overflow diagnostics (INFO for auto-fit/continuation, ERROR only if still overflowing). */
 export function overflowDiagnostics(measures: PageMeasure[]): Diagnostic[] {
   const diags: Diagnostic[] = [];
   for (const m of measures) {
+    if (m.continuations && m.continuations > 0) {
+      diags.push({
+        severity: "INFO",
+        code: "PAGE_CONTINUED",
+        location: m.label,
+        message: `Page automatically continued onto ${m.continuations + 1} pages to preserve legibility.`,
+        fix: "No action required; optionally split manually or choose a layout with a wider slot.",
+      });
+    } else if (m.fitStep && m.fitStep > 0 && m.heightPx <= PAGE_HEIGHT_PX + OVERFLOW_TOLERANCE_PX) {
+      diags.push({
+        severity: "INFO",
+        code: "PAGE_AUTO_SHRUNK",
+        location: m.label,
+        message: `Body typography stepped down (level ${m.fitStep}) to fit within ${PAGE_HEIGHT_PX}px.`,
+        fix: "No action required; optionally switch to a layout with a larger slot.",
+      });
+    }
     if (m.heightPx > PAGE_HEIGHT_PX + OVERFLOW_TOLERANCE_PX) {
       const over = m.heightPx - PAGE_HEIGHT_PX;
       diags.push({
         severity: "ERROR",
         code: "PAGE_OVERFLOW_Y",
         location: m.label,
-        message: `Page content reaches ${m.heightPx}px (+${over}px over the ${PAGE_HEIGHT_PX}px canvas).`,
-        fix: `Reduce chart \`height\` by ~${over + 8}px, drop rows, or move content to another page.`,
+        message: `Page content still reaches ${m.heightPx}px (+${over}px over ${PAGE_HEIGHT_PX}px) after auto-fit.`,
+        fix: `Reduce chart or image \`height\` by ~${over + 8}px, or use a layout with a taller slot.`,
       });
     }
     if (m.widthPx > PAGE_WIDTH_PX + OVERFLOW_TOLERANCE_PX) {
@@ -71,7 +283,7 @@ export function overflowDiagnostics(measures: PageMeasure[]): Diagnostic[] {
         code: "PAGE_OVERFLOW_X",
         location: m.label,
         message: `Page content width reaches ${m.widthPx}px (+${m.widthPx - PAGE_WIDTH_PX}px over ${PAGE_WIDTH_PX}px).`,
-        fix: "Shorten wide table headers or cell text, or use a wider layout.",
+        fix: "Use a layout with a wider slot, or add `[wrap]` / `[w:XX%]` column markers on wide tables.",
       });
     }
   }

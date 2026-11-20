@@ -2,10 +2,10 @@ import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { compileReadout } from "./core/compiler";
 import { ensureBuiltinsRegistered, parseReadout, validateReadout } from "./core/parser";
 import { BUILD_ID, PLOTLY_VERSION } from "./core/build-info";
-import { measurePages } from "./core/limits";
+import { fitPages, measurePages } from "./core/limits";
 import { renderComponentReference } from "./core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
-import { CUSTOM_THEMES_DIR, registerCustomTheme } from "./core/themes";
+import { registerCustomTheme } from "./core/themes";
 import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
 import { DEFAULT_SETTINGS, type ReadoutSettings, ReadoutSettingTab, normalizeExportFolder } from "./obsidian/settings";
 import { ReadoutView, VIEW_TYPE_READOUT } from "./obsidian/view";
@@ -27,10 +27,12 @@ export default class ReadoutPlugin extends Plugin {
     parseReadout,
     compileReadout,
     validateReadout,
+    fitPages,
     measurePages,
     renderComponentReference,
     ensurePlotly: () => ensurePlotly(this),
     plotlyPath: () => plotlyPath(this),
+    customThemesFolder: () => this.settings.customThemesFolder,
   };
 
   async onload(): Promise<void> {
@@ -145,6 +147,8 @@ export default class ReadoutPlugin extends Plugin {
     const stored = (await this.loadData()) || {};
     this.settings = { ...DEFAULT_SETTINGS, ...stored };
     this.settings.exportFolder = normalizeExportFolder(this.settings.exportFolder);
+    this.settings.customThemesFolder =
+      normalizeExportFolder(this.settings.customThemesFolder) || DEFAULT_SETTINGS.customThemesFolder;
   }
 
   async saveSettings(): Promise<void> {
@@ -152,8 +156,9 @@ export default class ReadoutPlugin extends Plugin {
   }
 
   async loadCustomVaultThemes(): Promise<void> {
-    if (!(await this.app.vault.adapter.exists(CUSTOM_THEMES_DIR))) return;
-    const listed = await this.app.vault.adapter.list(CUSTOM_THEMES_DIR);
+    const dir = this.settings.customThemesFolder;
+    if (!dir || !(await this.app.vault.adapter.exists(dir))) return;
+    const listed = await this.app.vault.adapter.list(dir);
     for (const f of listed.files) {
       if (!f.endsWith(".json")) continue;
       try {

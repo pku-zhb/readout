@@ -1,9 +1,9 @@
 {
   "id": "readout",
   "name": "Readout",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.6.0",
-  "description": "Agent-to-human reading interface in Obsidian: renders structured, conclusion-first Readout pages with native Plotly exhibits from a pure-text DSL.",
+  "description": "Markdown-to-pages renderer in Obsidian: compiles a pure-text DSL into 1280×720 pages with layouts, tables, prose blocks, and native Plotly charts.",
   "author": "zhuhuibin",
   "isDesktopOnly": true
 }

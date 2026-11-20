@@ -1,5 +1,6 @@
 import type { CompiledReadout } from "../core/compiler";
 import { PLOTLY_CDN_URL } from "../core/build-info";
+import { fitPages } from "../core/limits";
 import { escapeHtml } from "../core/markdown";
 
 /** How the exported HTML gets Plotly: inlined bundled source (offline) or the pinned CDN URL. */
@@ -54,11 +55,13 @@ export function buildStandaloneHtml(
   </div>
   <script>
     const CHARTS = ${chartsJson};
+    const fitPages = ${fitPages.toString()};
     window.addEventListener("load", async () => {
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
         if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
       }
+      fitPages(document.body);
       window.__ready = true;
     });
   </script>
@@ -137,10 +140,11 @@ export function buildStandaloneHtml(
   </div>
   <script>
     const CHARTS = ${chartsJson};
+    const fitPages = ${fitPages.toString()};
     const root = document.querySelector(".ro-view-root");
     const outline = document.getElementById("outline");
     const stage = document.getElementById("stage");
-    const shells = [...document.querySelectorAll(".ro-page-shell")];
+    let shells = [...document.querySelectorAll(".ro-page-shell")];
     const navItems = [...document.querySelectorAll(".ro-outline-item")];
     let present = false;
     let cur = 0;
@@ -206,6 +210,8 @@ export function buildStandaloneHtml(
         const el = document.getElementById(c.domId);
         if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
       }
+      fitPages(stage);
+      shells = [...document.querySelectorAll(".ro-page-shell")];
       window.__ready = true;
     });
   </script>

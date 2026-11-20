@@ -1,16 +1,20 @@
 import { normalizePath, PluginSettingTab, Setting } from "obsidian";
+import { CUSTOM_THEMES_DIR } from "../core/themes";
 import type ReadoutPlugin from "../main";
 
 export interface ReadoutSettings {
-  /** Vault-relative folder for "导出 HTML". Empty string means the vault root. */
+  /** Vault-relative folder for HTML and PDF exports. Empty string means the vault root. */
   exportFolder: string;
   /** Inline the bundled Plotly into exported HTML (offline, ~4.6 MB) instead of the CDN tag. */
   embedPlotlyInExport: boolean;
+  /** Vault-relative folder scanned for custom theme JSON files. */
+  customThemesFolder: string;
 }
 
 export const DEFAULT_SETTINGS: ReadoutSettings = {
   exportFolder: "export",
   embedPlotlyInExport: false,
+  customThemesFolder: CUSTOM_THEMES_DIR,
 };
 
 /** Normalize a user-entered folder to a vault-relative path ("" = vault root). */
@@ -32,8 +36,8 @@ export class ReadoutSettingTab extends PluginSettingTab {
     containerEl.empty();
 
     new Setting(containerEl)
-      .setName("HTML 导出文件夹")
-      .setDesc(`「导出 HTML」写入的文件夹，相对 vault 根目录；留空则写到根目录。默认：${DEFAULT_SETTINGS.exportFolder}`)
+      .setName("导出文件夹")
+      .setDesc(`「导出 HTML / PDF」写入的文件夹，相对 vault 根目录；留空则写到根目录。默认：${DEFAULT_SETTINGS.exportFolder}`)
       .addText((text) =>
         text
           .setPlaceholder(DEFAULT_SETTINGS.exportFolder)
@@ -52,6 +56,19 @@ export class ReadoutSettingTab extends PluginSettingTab {
           this.plugin.settings.embedPlotlyInExport = value;
           await this.plugin.saveSettings();
         })
+      );
+
+    new Setting(containerEl)
+      .setName("自定义主题文件夹")
+      .setDesc(`扫描自定义主题 JSON 的文件夹，相对 vault 根目录（修改后重载插件生效）。默认：${DEFAULT_SETTINGS.customThemesFolder}`)
+      .addText((text) =>
+        text
+          .setPlaceholder(DEFAULT_SETTINGS.customThemesFolder)
+          .setValue(this.plugin.settings.customThemesFolder)
+          .onChange(async (value) => {
+            this.plugin.settings.customThemesFolder = normalizeExportFolder(value) || DEFAULT_SETTINGS.customThemesFolder;
+            await this.plugin.saveSettings();
+          })
       );
   }
 }

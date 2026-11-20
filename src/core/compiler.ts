@@ -37,6 +37,24 @@ function estimateSiblingHeight(it: SlotItem): number {
       const bodyLines = d.body ? Math.max(1, Math.ceil(String(d.body).length / 45)) * 22 : 0;
       return 30 + (d.tag ? 18 : 0) + (d.title ? 24 : 0) + bodyLines + bullets + (d.source ? 20 : 0);
     }
+    case "analysis": {
+      const items = Array.isArray(d.items) ? d.items : [];
+      let h = hd + 10;
+      for (const it of items) {
+        const body = Array.isArray(it) ? it[1] : it?.body ?? it?.text ?? "";
+        h += 32 + Math.max(1, Math.ceil(String(body).length / 32)) * 24;
+      }
+      return h;
+    }
+    case "qa": {
+      const items = Array.isArray(d.items) ? d.items : [];
+      let h = hd + 10;
+      for (const it of items) {
+        const a = String(it?.a ?? "");
+        h += 42 + Math.max(1, Math.ceil(a.length / 34)) * 23 + (it?.note ? 26 : 0);
+      }
+      return h;
+    }
     case "flow":
       return hd + 84;
     case "barlist":
@@ -226,13 +244,13 @@ function compilePage(
 
   const takeawayHtml = page.takeaway
     ? `<div class="ro-sowhat${page.takeaway.tone !== "neutral" ? ` is-${page.takeaway.tone}` : ""}">
-        <span class="ro-sowhat-tag">${escapeHtml(page.takeaway.tag)}</span>
+        ${page.takeaway.tag ? `<span class="ro-sowhat-tag">${escapeHtml(page.takeaway.tag)}</span>` : ""}
         <span class="ro-sowhat-txt">${renderInline(page.takeaway.text)}</span>
       </div>`
     : "";
 
   const footerHtml = `<footer class="ro-footer">
-    <span class="ro-footer-src">${page.sourceLeft ? `资料来源：${renderInline(page.sourceLeft)}` : ""}</span>
+    <span class="ro-footer-src">${page.sourceLeft ? renderInline(page.sourceLeft) : ""}</span>
     <span class="ro-footer-right">
       ${page.sourceRight ? `<span class="ro-footer-note">${renderInline(page.sourceRight)}</span>` : ""}
       <span class="ro-pagenum">${page.index + 1} / ${totalPages}</span>

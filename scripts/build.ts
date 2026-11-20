@@ -2,6 +2,7 @@
 /**
  * Build everything a release needs:
  *   main.js, styles.css, manifest.json, plotly.min.js   -> Obsidian plugin
+ *   dist/skill/SKILL.md                                 -> neutral tool skill entrypoint
  *   dist/skill/scripts/doctor.js                        -> bundled CLI Doctor
  *   dist/skill/references/{plugin.md, dsl.md}           -> strict docs for the readout skill
  */
@@ -84,6 +85,7 @@ writeFileSync(
   { mode: 0o755 }
 );
 
+copyFileSync(resolve("docs/skill/SKILL.md"), resolve("dist/skill/SKILL.md"));
 const { renderComponentReference } = await import("../src/core/reference.ts");
 const banner = (src: string) =>
   `<!-- Generated from readout ${buildId} (${src}). Do not edit this copy; change the readout repo and redeploy. -->\n\n`;
@@ -99,4 +101,4 @@ writeFileSync(
     renderComponentReference()
 );
 
-console.log(`Built readout ${buildId}: main.js, plotly.min.js, dist/skill/{scripts/doctor.js, references/*.md}`);
+console.log(`Built readout ${buildId}: main.js, plotly.min.js, dist/skill/{SKILL.md, scripts/doctor.js, references/*.md}`);

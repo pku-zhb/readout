@@ -4,14 +4,14 @@
  *   1. refuse dirty trees or unpushed HEAD
  *   2. build + test (bun run check)
  *   3. snapshot to ../../releases/readout/<full-hash>/{plugin,skill}
- *   4. install the plugin into the vault and the Doctor + strict docs into the readout skill
- *   5. reload the plugin in Obsidian when it is running
+ *   4. install the plugin into the vault and the skill (SKILL.md, Doctor, strict docs) into the readout skill folder
+ *   5. remove any legacy authoring/ folder from the skill folder
+ *   6. reload the plugin in Obsidian when it is running
  *
- * The skill's SKILL.md and authoring/ folder are user-owned and never touched.
  * Rollback: rerun with READOUT_RELEASE=<hash> to reinstall an existing release snapshot.
  */
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -68,7 +68,8 @@ for (const f of PLUGIN_FILES) copyFileSync(join(rel, "plugin", f), join(pluginDi
 console.log(`Plugin installed: ${pluginDir}`);
 
 copyTree(join(rel, "skill"), skillDir);
-console.log(`Skill Doctor + references installed: ${skillDir}`);
+rmSync(join(skillDir, "authoring"), { recursive: true, force: true });
+console.log(`Skill (SKILL.md, Doctor, references) installed: ${skillDir}`);
 
 try {
   execFileSync("pgrep", ["-x", "Obsidian"], { stdio: "ignore" });

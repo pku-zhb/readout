@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Menu, normalizePath, Notice, TFile, TextFileView, WorkspaceLeaf } from "obsidian";
 import { compileReadout, type CompiledReadout, type OutlineEntry } from "../core/compiler";
-import { measurePages, overflowDiagnostics } from "../core/limits";
+import { fitPages, measurePages, overflowDiagnostics } from "../core/limits";
 import { escapeHtml } from "../core/markdown";
 import { parseReadout } from "../core/parser";
 import { ThemeRegistry } from "../core/registries";
@@ -686,12 +686,16 @@ export class ReadoutView extends TextFileView {
     }
 
     if (seq !== this.renderSeq) return;
+    // Apply auto-fit / auto-continuation in place before measuring overflow
+    fitPages(this.stageEl);
+    this.totalPages = this.stageEl.querySelectorAll(".ro-page-shell").length;
+    this.setActivePageIndicator(this.currentPage);
     if (this.hasRenderedOnce && !this.presentMode) {
       this.stageEl.scrollTop = prevScrollTop;
     }
     this.hasRenderedOnce = true;
 
-    // Same overflow rule as the CLI Doctor (shared measurePages + overflowDiagnostics)
+    // Same overflow rule as the CLI Doctor (shared fitPages + measurePages + overflowDiagnostics)
     compiled.diagnostics.push(...overflowDiagnostics(measurePages(this.stageEl)));
     this.updateDiagnosticsUI(compiled.diagnostics);
     if (this.findOpen && this.findInputEl.value) {
