@@ -1519,8 +1519,15 @@ mark.ro-find-hit.is-current {
 
 .ro-page strong {
   font-weight: 700;
-  color: var(--ro-ink);
   font-variant-numeric: tabular-nums;
+}
+
+.ro-cover strong {
+  color: var(--ro-cover-text);
+}
+
+.ro-cover-meta strong {
+  color: #E2E8F0;
 }
 
 .ro-num {
