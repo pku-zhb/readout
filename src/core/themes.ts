@@ -6,10 +6,10 @@ const BASE_FONTS = {
   fontMono: '"JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, monospace',
 };
 
-export const GS_LIGHT_THEME: ThemeSpec = {
-  id: "gs-light",
-  name: "Goldman / Institutional Light",
-  description: "Crisp white paper, Prussian Navy headers, hairline dividers, dark flagship cover (default).",
+export const LIGHT_THEME: ThemeSpec = {
+  id: "light",
+  name: "Light",
+  description: "Crisp white paper, Prussian Navy headers, hairline dividers, dark cover (default).",
   isDark: false,
   tokens: {
     ...BASE_FONTS,
@@ -53,57 +53,10 @@ export const GS_LIGHT_THEME: ThemeSpec = {
   },
 };
 
-export const MS_EDITORIAL_THEME: ThemeSpec = {
-  id: "ms-editorial",
-  name: "Morgan / FT Editorial Paper",
-  description: "Soft warm-cool slate paper (#F8FAFC) with deep indigo-teal editorial contrast for extended reading.",
-  isDark: false,
-  tokens: {
-    ...BASE_FONTS,
-    canvas: "#F8FAFC",
-    surface: "#FFFFFF",
-    subtle: "#F1F5F9",
-    tint: "#E2E8F0",
-    coverBg: "linear-gradient(155deg, #0F172A 0%, #1E293B 100%)",
-    coverText: "#F8FAFC",
-    coverSub: "#CBD5E1",
-    coverAccent: "#5EEAD4",
-    primary: "#0F172A",
-    secondary: "#0F766E",
-    sky: "#0369A1",
-    ink: "#0F172A",
-    body: "#334155",
-    muted: "#64748B",
-    rule: "#CBD5E1",
-    hairline: "#E2E8F0",
-    pos: "#0D9488",
-    posBg: "#F0FDFA",
-    posBorder: "#99F6E4",
-    neg: "#BE123C",
-    negBg: "#FFF1F2",
-    negBorder: "#FECDD3",
-    warn: "#B45309",
-    warnBg: "#FFFBEB",
-    warnBorder: "#FDE68A",
-  },
-  chartPalette: {
-    colorway: ["#0F172A", "#0F766E", "#0369A1", "#2563EB", "#94A3B8", "#D97706", "#BE123C"],
-    plotBg: "#FFFFFF",
-    gridColor: "#E2E8F0",
-    axisColor: "#94A3B8",
-    textColor: "#0F172A",
-    mutedText: "#64748B",
-    paleBar: "#CBD5E1",
-    hoverBg: "#0F172A",
-    hoverText: "#FFFFFF",
-    badgeBg: "rgba(255,255,255,0.92)",
-  },
-};
-
-export const DARK_BOARDROOM_THEME: ThemeSpec = {
-  id: "dark-boardroom",
-  name: "Executive Dark Boardroom",
-  description: "High-contrast obsidian-slate boardroom theme with synchronized dark Plotly chart surfaces.",
+export const DARK_THEME: ThemeSpec = {
+  id: "dark",
+  name: "Dark",
+  description: "High-contrast obsidian-slate canvas with synchronized dark Plotly chart surfaces.",
   isDark: true,
   tokens: {
     ...BASE_FONTS,
@@ -147,30 +100,38 @@ export const DARK_BOARDROOM_THEME: ThemeSpec = {
   },
 };
 
+/** Backward-compatible exports for older callers. */
+export const GS_LIGHT_THEME = LIGHT_THEME;
+export const DARK_BOARDROOM_THEME = DARK_THEME;
+
 export function registerBuiltinThemes(): void {
-  ThemeRegistry.register(GS_LIGHT_THEME);
-  ThemeRegistry.register(MS_EDITORIAL_THEME);
-  ThemeRegistry.register(DARK_BOARDROOM_THEME);
+  ThemeRegistry.register(LIGHT_THEME);
+  ThemeRegistry.register(DARK_THEME);
+  // Silent legacy aliases so existing notes keep working without cluttering the 2-theme list
+  ThemeRegistry.alias("gs-light", "light");
+  ThemeRegistry.alias("ms-editorial", "light");
+  ThemeRegistry.alias("dark-boardroom", "dark");
 }
 
 /** Vault folder (relative to the vault root) scanned for custom theme JSON packs. */
 export const CUSTOM_THEMES_DIR = "05 Obsidian/readout/themes";
 
 /**
- * Register a custom theme pack. Missing keys fall back to `gs-light`.
+ * Register a custom theme pack. Missing keys fall back to `light`.
  * Returns the theme id, or throws when the pack has no string `id`.
  */
 export function registerCustomTheme(parsed: any): string {
   if (!parsed || typeof parsed.id !== "string" || !parsed.id.trim()) {
     throw new Error("Custom theme JSON must contain a string `id`.");
   }
+  const base = parsed.isDark ? DARK_THEME : LIGHT_THEME;
   ThemeRegistry.register({
-    ...GS_LIGHT_THEME,
+    ...base,
     name: parsed.id,
     description: "Custom vault theme",
     ...parsed,
-    tokens: { ...GS_LIGHT_THEME.tokens, ...(parsed.tokens || {}) },
-    chartPalette: { ...GS_LIGHT_THEME.chartPalette, ...(parsed.chartPalette || {}) },
+    tokens: { ...base.tokens, ...(parsed.tokens || {}) },
+    chartPalette: { ...base.chartPalette, ...(parsed.chartPalette || {}) },
   });
   return parsed.id;
 }

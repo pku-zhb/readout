@@ -6,6 +6,7 @@ import { fitPages, measurePages } from "../src/core/limits";
 import { parseReadout, validateReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
+import { generateShowcaseReadout } from "../src/core/showcase";
 import { buildStandaloneHtml } from "../src/obsidian/exporter";
 
 const SAMPLE_READOUT = `---
@@ -98,10 +99,12 @@ rows:
 `;
 
 describe("Readout Core Compiler & Registries", () => {
-  test("registers built-in themes, layouts, blocks, and charts", () => {
+  test("registers exactly two built-in themes (light, dark) with legacy aliases, plus layouts, blocks, and charts", () => {
     parseReadout(SAMPLE_READOUT);
-    expect(ThemeRegistry.ids()).toContain("gs-light");
-    expect(ThemeRegistry.ids()).toContain("dark-boardroom");
+    expect(ThemeRegistry.ids()).toEqual(["light", "dark"]);
+    expect(ThemeRegistry.get("gs-light")?.id).toBe("light");
+    expect(ThemeRegistry.get("ms-editorial")?.id).toBe("light");
+    expect(ThemeRegistry.get("dark-boardroom")?.id).toBe("dark");
     expect(LayoutRegistry.ids()).toContain("asym-flow");
     expect(BlockRegistry.ids()).toContain("flow");
     expect(BlockRegistry.ids()).toContain("matrix");
@@ -127,10 +130,10 @@ describe("Readout Core Compiler & Registries", () => {
     expect(compiled.pagesHtml[0]).toContain("ro-wikilink");
   });
 
-  test("switches chart palette automatically when theme changes to dark-boardroom", () => {
+  test("switches chart palette automatically when theme changes to dark", () => {
     const ast = parseReadout(SAMPLE_READOUT);
-    const light = compileReadout(ast, "gs-light");
-    const dark = compileReadout(ast, "dark-boardroom");
+    const light = compileReadout(ast, "light");
+    const dark = compileReadout(ast, "dark");
     expect(light.charts[0].spec.layout.plot_bgcolor).toBe("#FFFFFF");
     expect(dark.charts[0].spec.layout.plot_bgcolor).toBe("#111C2E");
   });
@@ -475,5 +478,27 @@ Slot 4
     expect(ref).toContain("block:qa");
     expect(ref).toContain("Capacity");
     expect(ref).not.toContain("```yaml");
+  });
+
+  test("generateShowcaseReadout covers every registered layout, block, and chart with zero diagnostics in light and dark themes", () => {
+    const mdLight = generateShowcaseReadout({ theme: "light" });
+    const astLight = parseReadout(mdLight);
+    const compiledLight = compileReadout(astLight);
+    expect(compiledLight.diagnostics).toEqual([]);
+    expect(compiledLight.theme.id).toBe("light");
+
+    const compiledDark = compileReadout(astLight, "dark");
+    expect(compiledDark.diagnostics).toEqual([]);
+    expect(compiledDark.theme.id).toBe("dark");
+
+    for (const id of LayoutRegistry.ids()) {
+      expect(mdLight).toContain(`@layout: ${id}`);
+    }
+    for (const id of BlockRegistry.ids()) {
+      expect(mdLight).toContain(`\`\`\`block:${id}`);
+    }
+    for (const id of ChartRegistry.ids()) {
+      expect(mdLight).toContain(`\`\`\`chart:${id}`);
+    }
   });
 });

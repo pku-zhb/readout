@@ -24,7 +24,7 @@ Plugin, Doctor, `SKILL.md`, and references are built from one `readout` commit a
 - Any note with frontmatter `readout: true` opens in the Readout view automatically.
 - **源码** (toolbar) switches the tab to Markdown; the tab remains in Markdown until switched back.
 - In Markdown view, the book icon in the view header (**切换为 Readout 视图**) switches back.
-- Command palette: **Toggle Readout View / Markdown** toggles the active tab.
+- Command palette: **Toggle Readout View / Markdown** toggles the active tab; **生成全样式预览样例 (Generate Style Showcase)** generates an all-styles showcase Readout covering every registered theme, layout, block, chart, and table modifier and opens it directly.
 - The view re-renders on file changes (debounced, preserving scroll position).
 - `[[wikilinks]]` support native Obsidian hover preview and click/Cmd-click navigation.
 - `Cmd+F` / `Ctrl+F` opens in-view text search across all pages.
@@ -72,7 +72,7 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 }
 ```
 
-- `id` is required; omitted fields fall back to `gs-light`.
+- `id` is required; omitted fields fall back to `light` (or `dark` when `isDark: true`).
 - `tokens` keys: `canvas`, `surface`, `subtle`, `tint`, `coverBg`, `coverText`, `coverSub`, `coverAccent`, `primary`, `secondary`, `sky`, `ink`, `body`, `muted`, `rule`, `hairline`, `pos`, `posBg`, `posBorder`, `neg`, `negBg`, `negBorder`, `warn`, `warnBg`, `warnBorder`, `fontSans`, `fontMono`.
 - `chartPalette` keys: `colorway`, `plotBg`, `gridColor`, `axisColor`, `textColor`, `mutedText`, `paleBar`, `hoverBg`, `hoverText`, `badgeBg`.
 
@@ -90,6 +90,7 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--json` | Machine-readable JSON output |
 | `--storyline` | Print page-by-page titles, takeaways, and `@source` presence, then exit |
 | `--reference` | Print the generated component reference |
+| `--showcase [file]` | Generate an all-styles showcase Readout (`.md`) to `[file]` or stdout (combine with `--theme light\|dark`) |
 | `--version` | Print the Doctor build id |
 
 Exit codes: `0` no errors (`WARN` and `INFO` allowed), `1` at least one `ERROR`, `2` usage or file error.
@@ -151,4 +152,4 @@ Doctor environment:
 
 ## 8. Plugin API
 
-`app.plugins.plugins["readout"].api` (also `window.Readout`) exposes `buildId`, `plotlyVersion`, the four registries (`ThemeRegistry`, `LayoutRegistry`, `BlockRegistry`, `ChartRegistry`), `parseReadout`, `compileReadout`, `validateReadout`, `fitPages`, `measurePages`, `renderComponentReference`, `ensurePlotly()`, `plotlyPath()`, and `customThemesFolder()`.
+`app.plugins.plugins["readout"].api` (also `window.Readout`) exposes `buildId`, `plotlyVersion`, the four registries (`ThemeRegistry`, `LayoutRegistry`, `BlockRegistry`, `ChartRegistry`), `parseReadout`, `compileReadout`, `validateReadout`, `fitPages`, `measurePages`, `renderComponentReference`, `generateShowcaseReadout`, `ensurePlotly()`, `plotlyPath()`, and `customThemesFolder()`.

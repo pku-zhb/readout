@@ -11,7 +11,7 @@
  * A live check that cannot run is an ERROR unless `--static-only` is passed explicitly.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import stylesCss from "../styles.css" with { type: "text" };
@@ -20,6 +20,7 @@ import { compileReadout } from "../src/core/compiler";
 import { fitPages, measurePages, overflowDiagnostics, type PageMeasure } from "../src/core/limits";
 import { ensureBuiltinsRegistered, parseReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
+import { generateShowcaseReadout } from "../src/core/showcase";
 import { CUSTOM_THEMES_DIR, registerCustomTheme } from "../src/core/themes";
 import type { Diagnostic } from "../src/core/types";
 
@@ -32,6 +33,8 @@ Options:
   --json               Machine-readable output
   --storyline          Print page-by-page outline (layout, titles, takeaways) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
+  --showcase [file]    Generate an all-styles showcase Readout (.md) to [file] or stdout
+  --theme <id>         Theme id for --showcase (default: light)
   --version            Print the Doctor build id
 
 Exit codes: 0 no errors, 1 render errors found, 2 usage or file error.`;
@@ -52,12 +55,26 @@ if (args.includes("--reference")) {
   process.exit(0);
 }
 
-const VALUE_FLAGS = new Set(["--screenshots", "--vault"]);
+const VALUE_FLAGS = new Set(["--screenshots", "--vault", "--theme"]);
 function flagValue(flag: string): string | undefined {
   const i = args.indexOf(flag);
   return i >= 0 ? args[i + 1] : undefined;
 }
 const positional = args.filter((a, i) => !a.startsWith("-") && !VALUE_FLAGS.has(args[i - 1] ?? ""));
+
+if (args.includes("--showcase")) {
+  const md = generateShowcaseReadout({ theme: flagValue("--theme") || "light" });
+  const outArg = positional[0];
+  if (outArg) {
+    const outPath = resolve(outArg);
+    mkdirSync(dirname(outPath), { recursive: true });
+    writeFileSync(outPath, md, "utf8");
+    console.log(`Generated Readout style showcase: ${outPath}`);
+  } else {
+    process.stdout.write(md);
+  }
+  process.exit(0);
+}
 
 const staticOnly = args.includes("--static-only");
 const jsonMode = args.includes("--json");

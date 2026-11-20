@@ -13,7 +13,7 @@ Every page is a fixed 1280×720 canvas. A content page renders, top to bottom: a
 ```text
 ---
 readout: true
-theme: <theme-id>   # optional, default gs-light
+theme: <theme-id>   # optional, default light (built-in: light | dark)
 ---
 
 <page 1>
@@ -23,7 +23,7 @@ theme: <theme-id>   # optional, default gs-light
 <page 2>
 ```
 
-- Frontmatter `readout: true` is required. `theme:` is optional (default `gs-light`; built-in themes are listed in Part 2, custom themes in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are preserved and ignored by the renderer.
+- Frontmatter `readout: true` is required. `theme:` is optional (default `light`; built-in themes are `light` and `dark`, with legacy aliases `gs-light`/`ms-editorial` → `light` and `dark-boardroom` → `dark`; custom themes are documented in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are preserved and ignored by the renderer.
 - Pages are separated by a line containing only `---` outside fenced code blocks. Inside a page, use `***` or `___` for a horizontal rule.
 
 ## 3. Page Structure

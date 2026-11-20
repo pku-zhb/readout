@@ -6,6 +6,7 @@
     "build": "bun scripts/build.ts",
     "test": "bun test",
     "doctor": "bun cli/doctor.ts",
+    "showcase": "bun cli/doctor.ts --showcase",
     "check": "bun run build && bun test && node --check main.js && bun dist/skill/scripts/doctor.js --version",
     "deploy": "bun scripts/deploy.ts"
   },

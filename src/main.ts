@@ -1,10 +1,11 @@
-import { MarkdownView, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { MarkdownView, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
 import { compileReadout } from "./core/compiler";
 import { ensureBuiltinsRegistered, parseReadout, validateReadout } from "./core/parser";
 import { BUILD_ID, PLOTLY_VERSION } from "./core/build-info";
 import { fitPages, measurePages } from "./core/limits";
 import { renderComponentReference } from "./core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
+import { generateShowcaseReadout } from "./core/showcase";
 import { registerCustomTheme } from "./core/themes";
 import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
 import { DEFAULT_SETTINGS, type ReadoutSettings, ReadoutSettingTab, normalizeExportFolder } from "./obsidian/settings";
@@ -30,6 +31,7 @@ export default class ReadoutPlugin extends Plugin {
     fitPages,
     measurePages,
     renderComponentReference,
+    generateShowcaseReadout,
     ensurePlotly: () => ensurePlotly(this),
     plotlyPath: () => plotlyPath(this),
     customThemesFolder: () => this.settings.customThemesFolder,
@@ -58,6 +60,14 @@ export default class ReadoutPlugin extends Plugin {
         } else if (leaf.view instanceof MarkdownView && leaf.view.file) {
           void this.switchLeafToReadout(leaf, leaf.view.file);
         }
+      },
+    });
+
+    this.addCommand({
+      id: "generate-style-showcase",
+      name: "生成全样式预览样例 (Generate Style Showcase)",
+      callback: () => {
+        void this.generateAndOpenShowcase();
       },
     });
 
@@ -167,5 +177,22 @@ export default class ReadoutPlugin extends Plugin {
         console.warn(`[readout] Skipped custom theme ${f}:`, e);
       }
     }
+  }
+
+  async generateAndOpenShowcase(): Promise<void> {
+    const hasTemp = await this.app.vault.adapter.exists("00 Temp");
+    const targetPath = hasTemp ? "00 Temp/Readout 全样式预览样例.md" : "Readout 全样式预览样例.md";
+    const md = generateShowcaseReadout({ theme: "light" });
+    const existing = this.app.vault.getAbstractFileByPath(targetPath);
+    let file: TFile;
+    if (existing instanceof TFile) {
+      await this.app.vault.modify(existing, md);
+      file = existing;
+    } else {
+      file = await this.app.vault.create(targetPath, md);
+    }
+    const leaf = this.app.workspace.getLeaf(false);
+    await this.switchLeafToReadout(leaf, file);
+    new Notice(`已生成全样式预览样例：${targetPath}`);
   }
 }

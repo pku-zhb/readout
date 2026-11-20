@@ -163,7 +163,7 @@ export function parseReadout(rawMarkdown: string): ReadoutAST {
   return {
     frontmatter,
     isReadout: frontmatter.readout === true,
-    themeId: String(frontmatter.theme || "gs-light"),
+    themeId: String(frontmatter.theme || "light"),
     aspect: String(frontmatter.aspect || "16:9"),
     pages,
   };

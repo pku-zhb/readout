@@ -1,7 +1,7 @@
 import { escapeHtml, renderInline, renderMarkdown } from "./markdown";
 import { ensureBuiltinsRegistered, validateReadout } from "./parser";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
-import { GS_LIGHT_THEME, themeToCssVars } from "./themes";
+import { LIGHT_THEME, themeToCssVars } from "./themes";
 import type { CompiledPlotlySpec, Diagnostic, PageAST, ReadoutAST, RenderContext, SlotItem, ThemeSpec } from "./types";
 
 function isVisualSlotItem(it: SlotItem): boolean {
@@ -128,7 +128,7 @@ export function compileReadout(readout: ReadoutAST, themeOverride?: string): Com
   ensureBuiltinsRegistered();
   const diagnostics = validateReadout(readout);
   const themeId = themeOverride || readout.themeId;
-  const theme = ThemeRegistry.get(themeId) || GS_LIGHT_THEME;
+  const theme = ThemeRegistry.get(themeId) || LIGHT_THEME;
   const vars = themeToCssVars(theme);
   const cssVarsStyle = Object.entries(vars)
     .map(([k, v]) => `${k}:${v}`)
