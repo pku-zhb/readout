@@ -452,16 +452,17 @@ mark.ro-find-hit.is-current {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
-  color: #FFFFFF;
+  color: var(--ro-canvas);
   background: var(--ro-primary);
   padding: 2px 7px;
   border-radius: 2px;
   white-space: nowrap;
 }
 
-.ro-sowhat.is-neg .ro-sowhat-tag { background: var(--ro-neg); }
-.ro-sowhat.is-pos .ro-sowhat-tag { background: var(--ro-pos); }
-.ro-sowhat.is-warn .ro-sowhat-tag { background: var(--ro-warn); }
+.ro-sowhat.is-em .ro-sowhat-tag   { background: var(--ro-secondary); color: var(--ro-canvas); }
+.ro-sowhat.is-neg .ro-sowhat-tag  { background: var(--ro-neg); color: var(--ro-canvas); }
+.ro-sowhat.is-pos .ro-sowhat-tag  { background: var(--ro-pos); color: var(--ro-canvas); }
+.ro-sowhat.is-warn .ro-sowhat-tag { background: var(--ro-warn); color: var(--ro-canvas); }
 
 .ro-footer {
   position: absolute;

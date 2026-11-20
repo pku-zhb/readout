@@ -518,7 +518,7 @@ line:
   y: [11, 14, 16, 18, 22]
   suffix: "%"
 notes:
-  - { x: Q5, y: 510, text: "放量拐点", ay: -24 }
+  - { x: Q5, y: 510, text: "放量拐点", ay: -42 }
 \`\`\``);
 
   // P12: split-60-40 + stacked-combo + hbar
