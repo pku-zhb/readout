@@ -335,6 +335,12 @@ valFmt: "\${:.0f}"
       "P3:pg:Grouped bars and heatmap compile cleanly",
     ]);
     const capHtml = buildStandaloneHtml("demo", compiled, "", { inline: "/*P*/" }, { capturePageIndex: 1 });
+    const chromelessHtml = buildStandaloneHtml("demo", compiled, "", { cdn: true }, { chromeless: true });
+    expect(chromelessHtml).not.toContain("ro-toolbar");
+    expect(chromelessHtml).not.toContain("ro-outline");
+    expect(chromelessHtml).toContain("overflow: visible");
+    expect(chromelessHtml).toContain("cdn.plot.ly/plotly-");
+    expect(chromelessHtml).toContain("fitPages(stage)");
     expect(capHtml).toContain("window.__ready = true");
     expect(capHtml).toContain("ro-plot-1-0-0");
     expect(capHtml).not.toContain("ro-plot-2-0-0");

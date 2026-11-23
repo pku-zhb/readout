@@ -88,6 +88,8 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--screenshots <dir>` | Render `P01.png`, `P02.png`, … (1280×720) to `<dir>` |
 | `--vault <name>` | Vault name for the live check (default: folder containing `.obsidian` above the file) |
 | `--json` | Machine-readable JSON output |
+| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, CDN Plotly; for Raft Artifacts/embeds) and exit |
+| `--with-toolbar` | Keep the interactive toolbar and outline sidebar when using `--export-html` |
 | `--storyline` | Print page-by-page titles, takeaways, and `@source` presence, then exit |
 | `--reference` | Print the generated component reference |
 | `--showcase [file]` | Generate an all-styles showcase Readout (`.md`) to `[file]` or stdout (combine with `--theme light\|dark`) |

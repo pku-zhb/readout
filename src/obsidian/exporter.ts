@@ -9,6 +9,8 @@ export type PlotlyEmbed = { inline: string } | { cdn: true };
 export interface ExportHtmlOptions {
   /** When set, emit a chromeless 1280×720 single-page document for offscreen PNG capture. */
   capturePageIndex?: number;
+  /** Omit the top toolbar and outline sidebar and let the document scroll naturally (for Raft Artifacts and embeds). */
+  chromeless?: boolean;
 }
 
 /**
@@ -95,6 +97,62 @@ export function buildStandaloneHtml(
       config: c.spec.config,
     }))
   ).replace(/<\//g, "<\\/");
+
+  if (opts?.chromeless) {
+    return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  ${plotlyTag}
+  <style>
+    html, body { margin: 0; padding: 0; background: #EEF2F6; }
+    ${pluginCss}
+    html, body, .ro-view-root, .ro-body, .ro-stage { height: auto; overflow: visible; }
+    @media print {
+      .ro-body { display: block !important; overflow: visible !important; }
+      .ro-stage { display: block !important; padding: 0 !important; overflow: visible !important; background: #FFF !important; }
+      .ro-page-shell { display: block !important; margin: 0 !important; }
+      .ro-page-shell:last-child { page-break-after: auto !important; break-after: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ro-view-root" style="${compiled.cssVarsStyle}; --ro-scale: 0.9;">
+    <div class="ro-body">
+      <div class="ro-stage" id="stage">
+        ${shells}
+      </div>
+    </div>
+  </div>
+  <script>
+    const CHARTS = ${chartsJson};
+    const fitPages = ${fitPages.toString()};
+    const root = document.querySelector(".ro-view-root");
+    const stage = document.getElementById("stage");
+
+    function updateScale() {
+      const w = stage.clientWidth || window.innerWidth;
+      const pad = w < 600 ? 16 : 48;
+      const s = Math.min(1.0, Math.max(0.25, (w - pad) / 1280));
+      root.style.setProperty("--ro-scale", s.toFixed(4));
+    }
+
+    window.addEventListener("resize", updateScale);
+    window.addEventListener("load", async () => {
+      updateScale();
+      for (const c of CHARTS) {
+        const el = document.getElementById(c.domId);
+        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
+      }
+      fitPages(stage);
+      window.__ready = true;
+    });
+  </script>
+</body>
+</html>`;
+  }
 
   return `<!DOCTYPE html>
 <html lang="zh-CN">

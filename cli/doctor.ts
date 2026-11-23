@@ -16,7 +16,8 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
-import { compileReadout } from "../src/core/compiler";
+import { compileReadout, type CompiledReadout } from "../src/core/compiler";
+import { buildStandaloneHtml } from "../src/obsidian/exporter";
 import { fitPages, measurePages, overflowDiagnostics, type PageMeasure } from "../src/core/limits";
 import { ensureBuiltinsRegistered, parseReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
@@ -31,6 +32,8 @@ Options:
   --screenshots <dir>  Also export 1280x720 PNGs of every rendered page to <dir>
   --vault <name>       Obsidian vault name (default: folder that contains .obsidian)
   --json               Machine-readable output
+  --export-html <file> Export standalone HTML headlessly (chromeless + CDN Plotly by default) and exit
+  --with-toolbar       Keep the interactive toolbar and outline sidebar when using --export-html
   --storyline          Print page-by-page outline (layout, titles, takeaways) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
   --showcase [file]    Generate an all-styles showcase Readout (.md) to [file] or stdout
@@ -55,7 +58,7 @@ if (args.includes("--reference")) {
   process.exit(0);
 }
 
-const VALUE_FLAGS = new Set(["--screenshots", "--vault", "--theme"]);
+const VALUE_FLAGS = new Set(["--screenshots", "--vault", "--theme", "--export-html"]);
 function flagValue(flag: string): string | undefined {
   const i = args.indexOf(flag);
   return i >= 0 ? args[i + 1] : undefined;
@@ -79,6 +82,8 @@ if (args.includes("--showcase")) {
 const staticOnly = args.includes("--static-only");
 const jsonMode = args.includes("--json");
 const storylineMode = args.includes("--storyline");
+const exportHtmlPath = flagValue("--export-html") ? resolve(flagValue("--export-html")!) : null;
+const withToolbar = args.includes("--with-toolbar");
 const screenshotsDir = flagValue("--screenshots") ? resolve(flagValue("--screenshots")!) : null;
 
 if (positional.length !== 1) {
@@ -159,6 +164,73 @@ if (storylineMode) {
 
 const compiled = compileReadout(ast);
 diagnostics.push(...compiled.diagnostics);
+
+function inlineLocalImages(comp: CompiledReadout, mdPath: string, vRoot: string | null): CompiledReadout {
+  const mimeFor = (ext: string) => {
+    const e = ext.toLowerCase();
+    if (e === "png") return "image/png";
+    if (e === "jpg" || e === "jpeg") return "image/jpeg";
+    if (e === "webp") return "image/webp";
+    if (e === "gif") return "image/gif";
+    if (e === "svg") return "image/svg+xml";
+    return "application/octet-stream";
+  };
+  const findFile = (rawSrc: string): string | null => {
+    const cleaned = rawSrc.replace(/^\.\//, "");
+    const candidates = [
+      resolve(dirname(mdPath), cleaned),
+      ...(vRoot ? [join(vRoot, cleaned), join(vRoot, "05 Obsidian/Attachment", basename(cleaned))] : []),
+    ];
+    for (const c of candidates) {
+      if (existsSync(c)) return c;
+    }
+    return null;
+  };
+  const cache = new Map<string, string>();
+  const pagesHtml = comp.pagesHtml.map((html) => {
+    let out = html;
+    for (const m of html.matchAll(/<img\b[^>]*data-ro-src="([^"]+)"[^>]*>/g)) {
+      const rawSrc = m[1];
+      if (/^(?:https?:\/\/|data:)/i.test(rawSrc)) continue;
+      let dataUrl = cache.get(rawSrc);
+      if (dataUrl === undefined) {
+        const found = findFile(rawSrc);
+        if (found) {
+          const ext = found.split(".").pop() || "";
+          dataUrl = `data:${mimeFor(ext)};base64,${readFileSync(found).toString("base64")}`;
+          cache.set(rawSrc, dataUrl);
+        } else {
+          cache.set(rawSrc, "");
+          continue;
+        }
+      }
+      if (!dataUrl) continue;
+      const updated = m[0].includes("src=")
+        ? m[0].replace(/\bsrc="[^"]*"/, `src="${dataUrl}"`)
+        : m[0].replace(/<img\b/, `<img src="${dataUrl}"`);
+      out = out.replace(m[0], updated);
+    }
+    return out;
+  });
+  return { ...comp, pagesHtml };
+}
+
+if (exportHtmlPath) {
+  const syntaxErrors = diagnostics.filter((d) => d.severity === "ERROR");
+  if (syntaxErrors.length > 0) {
+    for (const d of syntaxErrors) {
+      console.error(`[ERROR] ${d.code} @ ${d.location}: ${d.message}`);
+    }
+    process.exit(1);
+  }
+  const title = basename(readoutPath).replace(/\.md$/i, "");
+  const withImgs = inlineLocalImages(compiled, readoutPath, vaultRoot);
+  const html = buildStandaloneHtml(title, withImgs, stylesCss, { cdn: true }, { chromeless: !withToolbar });
+  mkdirSync(dirname(exportHtmlPath), { recursive: true });
+  writeFileSync(exportHtmlPath, html, "utf8");
+  console.log(`Exported Readout HTML (${withToolbar ? "with toolbar" : "chromeless"}, ${withImgs.pagesHtml.length} pages): ${exportHtmlPath}`);
+  process.exit(0);
+}
 
 type LiveStatus = { state: "passed" | "skipped" | "failed"; reason?: string };
 let live: LiveStatus = { state: "skipped", reason: "--static-only" };
