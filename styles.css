@@ -630,7 +630,7 @@ mark.ro-find-hit.is-current {
   color: var(--ro-cover-text);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 28px;
 }
 
 .ro-cover-top {
@@ -643,6 +643,15 @@ mark.ro-find-hit.is-current {
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ro-cover-accent);
+}
+
+.ro-cover-top.is-quiet {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.ro-cover-hero {
+  margin: auto 0;
 }
 
 .ro-cover-hero h1 {

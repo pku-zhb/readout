@@ -34,7 +34,7 @@ Options:
   --json               Machine-readable output
   --export-html <file> Export standalone HTML headlessly (chromeless + CDN Plotly by default) and exit
   --with-toolbar       Keep the interactive toolbar and outline sidebar when using --export-html
-  --storyline          Print page-by-page outline (layout, titles, takeaways) and exit
+  --storyline          Print page-by-page outline (layout and titles) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
   --showcase [file]    Generate an all-styles showcase Readout (.md) to [file] or stdout
   --theme <id>         Theme id for --showcase (default: light)

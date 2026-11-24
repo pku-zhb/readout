@@ -88,6 +88,7 @@ export interface FieldSpec {
   /** Human-readable type signature shown in the reference, e.g. `[label, value, tone?][]`. */
   type: string;
   required?: boolean;
+  deprecated?: boolean;
   desc: string;
 }
 

@@ -6,7 +6,7 @@ Complete syntax specification for Readout notes. Only the forms documented here 
 
 ## 1. Canvas
 
-Every page is a fixed 1280×720 canvas. A content page renders, top to bottom: an optional header (tracker line, title, subtitle), the layout workspace with its slots, an optional takeaway strip, and an optional footer (left source text, right note, and page number). Chromeless layouts (`cover`, `section`) omit the header, takeaway, and footer.
+Every page is a fixed 1280×720 canvas. A content page renders, top to bottom: an optional header (title and optional short section tracker), the layout workspace with its slots, page number, and an optional footer when attribution is needed. Chromeless layouts (`cover`, `section`) omit the header and footer.
 
 ## 2. File Structure
 
@@ -29,11 +29,7 @@ theme: <theme-id>   # optional, default light (built-in: light | dark)
 ## 3. Page Structure
 
 ```text
-@layout: <layout-id>
-@tracker: <left> | <right>
-@subtitle: <text>
-@takeaway[<tone>|<tag>]: <text>
-@source: <left> | <right>
+@layout: <layout-id>   # optional; see 3.4 for default
 
 ## <page title>
 
@@ -50,14 +46,17 @@ A directive is a whole line `@name: value` outside fenced blocks, placed before 
 
 | Directive | Effect |
 | :--- | :--- |
-| `@layout: <id>` | Page layout (Part 2). See 3.4 for the default when omitted |
-| `@tracker: <left> \| <right>` | Small line above the title; `<right>` is right-aligned and optional |
+| `@layout: <id>` | Page layout (Part 2). Optional; see 3.4 for default |
+| `@tracker: <label>` | Optional short section label above the title (omit when unneeded) |
+| `@source: <text>` | Optional footer text rendered literally; omit by default unless attribution is necessary. Optional `\| <right>` places a short note before the page number |
+
+**Deprecated / legacy directives** (still parsed and rendered for backwards compatibility; omit in new Readouts):
+
+| Directive | Legacy behavior |
+| :--- | :--- |
+| `@tracker: <left> \| <right>` | Right-aligned sub-label on the tracker line |
 | `@subtitle: <text>` | Secondary line directly below the title |
-| `@takeaway: <text>` | Bottom callout strip above the footer, neutral tone, no tag badge |
-| `@takeaway[<tone>]: <text>` | Same, left rule tinted by tone: `neutral`, `em`, `pos`, `neg`, `warn` (no tag badge) |
-| `@takeaway[<tone>\|<tag>]: <text>` | Same, with a colored tag badge `<tag>` |
-| `@takeaway[<tag>]: <text>` | Neutral tone with a tag badge `<tag>` |
-| `@source: <left> \| <right>` | Footer text rendered literally (`<left>` on left, optional `<right>` on right before page number). No prefix is injected |
+| `@takeaway[<tone>\|<tag>]: <text>` | Bottom callout strip above the footer (`tone`: `neutral`, `em`, `pos`, `neg`, `warn`; `@sowhat` is an alias) |
 
 Any other `@name:` line is a syntax error (`UNKNOWN_DIRECTIVE`) and is not rendered.
 
@@ -143,5 +142,5 @@ Not supported: nested lists, inline Markdown images (use `block:image`), Markdow
   - `[w:XX% wrap]` — combined width and wrap.
 - **Grouped super-header**: optional row directly above the column header row using `[span:N] Label`.
 - **Row modifiers** at the start of cell 1: `[total]` (bold total row with top rule), `[alert]` (negative highlight), `[pos]` (positive highlight), `[group]` (section divider row; spans full width when remaining cells are empty), `[muted]` (de-emphasized memo row).
-- **Table footnotes**: lines immediately following a table starting with `^ ` render as small muted notes directly below the table.
+- **Table footnotes**: lines immediately following a table starting with `^ ` render as small muted notes directly below the table (optional; omit by default unless needed to prevent misreading).
 - Use `\|` for a literal pipe; `|` inside `[[target|label]]` requires no escaping.

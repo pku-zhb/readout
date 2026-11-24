@@ -7,7 +7,12 @@ const RANGE_TYPE = "[min, max]";
 
 const CHART_COMMON: FieldSpec[] = [
   { key: "title", kind: "string", type: "string", desc: "Optional header label above the chart." },
-  { key: "unit", kind: "string", type: "string", desc: "Optional unit note, right-aligned in the header." },
+  {
+    key: "unit",
+    kind: "string",
+    type: "string",
+    desc: "Optional short unit note (e.g. `%`, `$B`, `EB`), right-aligned in the header; omit if already clear from title or axis labels.",
+  },
   {
     key: "height",
     kind: "number",

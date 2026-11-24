@@ -6,7 +6,13 @@ const TONE_TYPE = "neutral | em | pos | neg | warn";
 
 const EXHIBIT_FIELDS: FieldSpec[] = [
   { key: "title", kind: "string", type: "string", desc: "Optional header label above the block." },
-  { key: "unit", kind: "string", type: "string", desc: "Optional right-aligned unit or scope note in the header." },
+  {
+    key: "unit",
+    kind: "string",
+    type: "string",
+    deprecated: true,
+    desc: "Legacy right-aligned header note; omit in new drafts (put units in titles, table headers, or charts).",
+  },
 ];
 
 const KV_ROWS_TYPE = "[key, value, tone?][]";
@@ -84,25 +90,34 @@ function parseKpiItem(item: any): { label: string; value: string; delta: string;
 export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "cover",
-    summary: "Full-bleed title page with optional subtitle, summary paragraph, metric strip, and metadata.",
+    summary: "Full-bleed title page (`title`, optional `subtitle`, `date`, and `kpis`).",
     fields: [
-      { key: "kicker", kind: "string", type: "string", desc: "Top-left label." },
+      { key: "kicker", kind: "string", type: "string", deprecated: true, desc: "Legacy top-left label; omit in new drafts." },
       { key: "date", kind: "string", type: "string", desc: "Top-right date string (quote to avoid YAML date parsing)." },
       { key: "title", kind: "string", type: "string", required: true, desc: "Main headline." },
       { key: "subtitle", kind: "string", type: "string", desc: "Optional subtitle under the headline." },
-      { key: "summary", kind: "string", type: "string", desc: "Optional free-text paragraph below the subtitle." },
+      { key: "summary", kind: "string", type: "string", deprecated: true, desc: "Legacy opening paragraph; omit in new drafts." },
       {
         key: "kpis",
         kind: "list",
         type: "({ label, value, delta?, tone? } | [value, label, tone?])[]",
         desc: `Optional metric strip rendered label-first. Omit for a clean text cover. \`tone\`: ${TONE_TYPE}.`,
       },
-      { key: "meta", kind: "list", type: "[label, value][]", desc: "Optional metadata lines at the bottom." },
+      { key: "meta", kind: "list", type: "[label, value][]", deprecated: true, desc: "Legacy bottom metadata lines; omit in new drafts." },
     ],
-    example: `title: Cover Title\nsubtitle: Scope line\nsummary: Concise opening summary paragraph.`,
+    example: `title: Cover Title\nsubtitle: Concise scope line\ndate: "2026-11-24"`,
     renderHtml(data) {
       const kpis: any[] = Array.isArray(data?.kpis) ? data.kpis : [];
       const meta: any[] = Array.isArray(data?.meta) ? data.meta : [];
+      const hasKicker = Boolean(data?.kicker);
+      const hasDate = Boolean(data?.date);
+      const topHtml =
+        hasKicker || hasDate
+          ? `<div class="ro-cover-top${hasKicker ? "" : " is-quiet"}">
+          <span>${renderInline(String(data?.kicker || ""))}</span>
+          <span>${escapeHtml(String(data?.date || ""))}</span>
+        </div>`
+          : "";
       const kpiHtml = kpis
         .map((item) => {
           const k = parseKpiItem(item);
@@ -123,10 +138,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         .join("");
 
       return `<div class="ro-cover">
-        <div class="ro-cover-top">
-          <span>${renderInline(String(data?.kicker || ""))}</span>
-          <span>${escapeHtml(String(data?.date || ""))}</span>
-        </div>
+        ${topHtml}
         <div class="ro-cover-hero">
           <h1>${renderInline(String(data?.title || ""))}</h1>
           ${data?.subtitle ? `<p class="ro-cover-sub">${renderInline(String(data.subtitle))}</p>` : ""}

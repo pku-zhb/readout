@@ -20,7 +20,7 @@ function fieldLines(spec: BlockSpec | ChartSpec): string[] {
     return [`No field schema registered.${req}`];
   }
   return spec.fields.map(
-    (f) => `- \`${f.key}\`${f.required ? " **(required)**" : ""} — \`${f.type}\` — ${f.desc}`
+    (f) => `- \`${f.key}\`${f.required ? " **(required)**" : ""}${f.deprecated ? " *(deprecated)*" : ""} — \`${f.type}\` — ${f.desc}`
   );
 }
 
@@ -50,7 +50,7 @@ export function renderComponentReference(): string {
 
   out.push("", "## Layouts (`@layout:`)", "");
   out.push(
-    "Slot capacities are computed at the default 15px body size without a `@takeaway` strip (a `@takeaway` uses ~52px of height). Overflowing text or tables auto-shrink and continue onto a follow-up page.",
+    "Slot capacities are computed at the default 15px body size. Overflowing text or tables auto-shrink and continue onto a follow-up page.",
     ""
   );
   for (const l of LayoutRegistry.list()) {

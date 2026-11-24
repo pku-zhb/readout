@@ -510,4 +510,83 @@ Slot 4
       expect(ch.spec.config.typesetMath).toBe(false);
     }
   });
+
+  test("supports minimal cover without chrome while preserving legacy directives and marking deprecated schema fields", () => {
+    const minimalMd = `---
+readout: true
+---
+
+\`\`\`block:cover
+title: Minimal Cover
+subtitle: Clean text opening
+\`\`\`
+
+---
+
+\`\`\`block:cover
+date: "2026-11-24"
+title: Date-Only Cover
+\`\`\`
+`;
+    const minCompiled = compileReadout(parseReadout(minimalMd));
+    expect(minCompiled.diagnostics).toEqual([]);
+    expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-top");
+    expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-kpis");
+    expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-meta");
+    expect(minCompiled.pagesHtml[1]).toContain("ro-cover-top is-quiet");
+
+    const legacyMd = `---
+readout: true
+---
+
+\`\`\`block:cover
+kicker: LEGACY
+date: "2026-11-24"
+title: Legacy Full Cover
+subtitle: Subtitle line
+summary: Legacy summary paragraph.
+kpis:
+  - { label: Margin, value: "42%", tone: pos }
+meta:
+  - [Author, Team]
+\`\`\`
+
+---
+
+@layout: single
+@tracker: 01 · Section | Right Note
+@subtitle: Legacy subtitle
+@takeaway[em|Note]: Legacy takeaway strip.
+
+## Legacy Page Title
+
+\`\`\`block:analysis
+title: Legacy Unit
+unit: "%"
+items:
+  - head: Point
+    body: Legacy block unit still compiles cleanly.
+\`\`\`
+`;
+    const legCompiled = compileReadout(parseReadout(legacyMd));
+    expect(legCompiled.diagnostics).toEqual([]);
+    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-top");
+    expect(legCompiled.pagesHtml[0]).not.toContain("is-quiet");
+    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-summary");
+    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-meta");
+    expect(legCompiled.pagesHtml[1]).toContain("ro-tracker-r");
+    expect(legCompiled.pagesHtml[1]).toContain("ro-subtitle");
+    expect(legCompiled.pagesHtml[1]).toContain("ro-sowhat");
+    expect(legCompiled.pagesHtml[1]).toContain("ro-exhibit-unit");
+
+    const ref = renderComponentReference();
+    const coverSection = ref.slice(ref.indexOf("### `block:cover`"), ref.indexOf("### `block:analysis`"));
+    expect(coverSection).toContain("`kicker` *(deprecated)*");
+    expect(coverSection).toContain("`summary` *(deprecated)*");
+    expect(coverSection).toContain("`meta` *(deprecated)*");
+    const analysisSection = ref.slice(ref.indexOf("### `block:analysis`"), ref.indexOf("### `block:qa`"));
+    expect(analysisSection).toContain("`unit` *(deprecated)*");
+    const chartSection = ref.slice(ref.indexOf("## Charts"));
+    expect(chartSection).not.toContain("`unit` *(deprecated)*");
+  });
 });

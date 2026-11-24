@@ -1,4 +1,3 @@
-import { BUILD_ID } from "./build-info";
 import { ensureBuiltinsRegistered } from "./parser";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
 
@@ -102,19 +101,14 @@ export function generateShowcaseReadout(opts: ShowcaseOptions = {}): string {
   pages.push(`@layout: cover
 
 \`\`\`block:cover
-kicker: READOUT STYLE SPECIMEN · ${themes.map((t) => t.id.toUpperCase()).join(" / ")}
 date: "${today}"
 title: Readout 全样式自动预览样例
 subtitle: 单文件集成全部内置版式、文字组件、表格修饰、原生图表与语义配色，可在工具栏一键切换 light / dark 主题检视。
-summary: 本文件由 Readout 样式引擎直接读取当前注册表自动生成（${themes.length} 套主题 · ${layouts.length} 种版式 · ${blocks.length} 种块组件 · ${charts.length} 种图表）。每一页顶栏均标注对应的 @layout 与组件名，便于逐项挑选、对比和微调视觉细节。
 kpis:
   - { label: 内置主题, value: "${themes.length} 套", delta: "${themes.map((t) => t.id).join(" / ")}", tone: em }
   - { label: 注册版式, value: "${layouts.length} 种", delta: "含双栏阅读 text-2col", tone: pos }
   - { label: 结构块组件, value: "${blocks.length} 种", delta: "含 analysis / qa / pillar", tone: neutral }
   - { label: 原生图表, value: "${charts.length} 种", delta: "支持 notes 批注与上下分层", tone: warn }
-meta:
-  - [引擎构建, "${BUILD_ID}"]
-  - [主题切换, "点击右上角主题下拉框实时预览 light / dark，无需修改源码"]
 \`\`\``);
 
   // P2: Section divider
@@ -133,10 +127,7 @@ points:
 
   // P3: text-2col + Markdown typography + inline syntax + block:analysis
   pages.push(`@layout: text-2col
-@tracker: 01 · 文字排版 | @layout: text-2col · Markdown · block:analysis
-@subtitle: 正文默认 15px / 1.62 行高，中缝细线分隔双栏，适合纯论述、深度分析与纪要摘录
-@takeaway[em|结论条示例]: @takeaway 支持 neutral / em / pos / neg / warn 五种左侧语义色条，可省略标签或自定义标签。
-@source: 左侧页脚（原文直出，无强制前缀） | 右侧页脚标注
+@tracker: 01 · 文字排版
 
 ## 正文排版、行内语法与 block:analysis 样式对照
 
@@ -158,7 +149,6 @@ points:
 
 \`\`\`block:analysis
 title: block:analysis（细线分隔分析条目）
-unit: head + body
 items:
   - head: 1. 标题与正文层级分明
     body: 每条分析由加粗的 **head** 导语和自由段落 **body** 组成，条目间仅以 1px 细线分隔，不加彩色底纹框。
@@ -170,15 +160,12 @@ items:
 
   // P4: split-56-44 + block:qa + block:callout tones
   pages.push(`@layout: split-56-44
-@tracker: 02 · 问答与提示框 | @layout: split-56-44 · block:qa · block:callout
-@takeaway[neg]: 不带自定义标签的 @takeaway[neg] 样式：仅保留左侧红色细线，不强制注入任何默认中文标签。
-@source: 样式样例 · 问答与 Callout 语义色对照
+@tracker: 02 · 问答与提示框
 
 ## block:qa 问答摘录与 block:callout 四种语义边框
 
 \`\`\`block:qa
 title: block:qa（电话会 / 专家访谈问答）
-unit: who + q + a + note
 items:
   - who: 卖方分析师 A
     q: 新版视觉体系为什么移除大面积彩色底纹卡片？
@@ -220,10 +207,8 @@ body: 适合放证伪条件、估值下行假设或审计异常提示。
 
   // P5: single + Full GFM Table showcase
   pages.push(`@layout: single
-@tracker: 03 · 表格系统 | @layout: single · GFM Table 全修饰符
-@subtitle: 支持 [span:N] 分组表头、[w:XX%] 固定列宽、[wrap] 自动换行、五类行修饰符与 ^ 表后脚注
-@takeaway[pos|表格规范]: 表格默认首列左对齐、数值列右对齐；超过单页高度时自动续页并重复 thead 表头。
-@source: 样式样例 · 表格修饰符全覆盖 | 单位：示范口径
+@tracker: 03 · 表格系统
+@source: 样式样例 · 表格修饰符
 
 ## 机构级表格：分组表头、列宽换行、行状态色与脚注
 
@@ -236,14 +221,11 @@ body: 适合放证伪条件、估值下行假设或审计异常提示。
 | [pos] 正向高亮行（[pos] 利润率） | 24.1% | 27.8% | 30.2% | 31.5% | [pos:超预期] 浅绿底纹 + 深绿加粗文字 |
 | [alert] 警示高亮行（[alert] 自由现金流） | $14.2B | -$8.5B | -$12.0B | $19.4B | [neg:资本开支峰值] 浅红底纹 + 深红文字 |
 | [total] 合计行（[total] 顶部加粗分隔线） | $102.4B | $128.6B | $156.0B | $184.5B | 表底收口线自动匹配主题主色 |
-^ 注 1：表格下方紧接 \`^ \` 开头行自动渲染为表后脚注（.ro-table-note），支持多行与行内 Markdown。
-^ 注 2：单元格内 \`|\` 在 \`[[target|alias]]\` 双链中无需转义；普通竖线使用 \`\\|\`。`);
+^ 表后 \`^ \` 行渲染为紧凑脚注（默认留空，仅在防误读时补充）。`);
 
   // P6: asym-flow + block:kpis + block:kv + block:flow
   pages.push(`@layout: asym-flow
-@tracker: 04 · 指标与传导链 | @layout: asym-flow · block:kpis · block:kv · block:flow
-@subtitle: 上左 61.5% + 上右 36% + 下方通栏（1184px），适合「指标/图表 + 参数账本 + 传导公式」组合
-@source: 样式样例 · 先名后值卡片与传导条
+@tracker: 04 · 指标与传导链
 
 ## 先名后值指标卡（kpis）、参数账本（kv）与传导公式（flow）
 
@@ -260,7 +242,6 @@ items:
 
 \`\`\`block:kv
 title: block:kv（键值参数账本）
-unit: 含可选顶部 KPI
 kpiLabel: 账本顶部先名后值指标
 kpi: "14.7x"
 kpiSub: "扣净现金年化 P/E · tone: em"
@@ -291,10 +272,7 @@ steps:
 
   // P7: pillars-3 + block:pillar (all 3 variants)
   pages.push(`@layout: pillars-3
-@tracker: 05 · 三栏卡片 | @layout: pillars-3 · block:pillar 三种组合形态
-@subtitle: block:pillar 现支持纯文本（无 KPI）、指标+文本、指标+键值行三种形态，按内容需要自由省略字段
-@takeaway[warn|版式提示]: 每一栏宽度 381px（~25 字/行），适合 3 个并列维度；无需强凑 4 栏。
-@source: 样式样例 · pillars-3
+@tracker: 05 · 三栏卡片
 
 ## block:pillar 支持纯论述、指标+正文、指标+账本三种形态
 
@@ -335,9 +313,7 @@ rows:
 
   // P8: pillars-4
   pages.push(`@layout: pillars-4
-@tracker: 06 · 四窄栏版式 | @layout: pillars-4（每栏 284px）
-@subtitle: 四等分窄栏（~18 字/行），仅在确有四个平行短维度时使用；4 槽位缺省版式已改为更宽松的 bento-2x2
-@source: 样式样例 · pillars-4 窄栏密度参照
+@tracker: 06 · 四窄栏版式
 
 ## @layout: pillars-4 四列窄栏与顶部四色细线对照
 
@@ -397,15 +373,12 @@ rows:
 
   // P9: bento-2x2 + barlist + catbar + matrix + vs
   pages.push(`@layout: bento-2x2
-@tracker: 07 · 四宫格与对比块 | @layout: bento-2x2 · barlist · catbar · matrix · vs
-@subtitle: 2×2 四宫格（每格 580×222px），也是 4 槽位省略 @layout 时的默认版式
-@source: 样式样例 · 结构化对比块全览
+@tracker: 07 · 四宫格与对比块
 
 ## 四宫格（bento-2x2）：barlist、catbar、matrix 与 vs
 
 \`\`\`block:barlist
 title: block:barlist（横向比例排行条）
-unit: 按数值等比缩放
 items:
   - [AI 服务器集群, "62.5 EB (+48%)", 62.5, em]
   - [企业级 eSSD, "44.0 EB (+31%)", 44.0, pos]
@@ -447,15 +420,12 @@ rows:
 
   // P10: top-bottom + block:image + block:signposts
   pages.push(`@layout: top-bottom
-@tracker: 08 · 上下通栏 | @layout: top-bottom · block:image · block:signposts
-@subtitle: 上栏通宽展示图片/架构图（height 自适应），下栏通宽展示 2–4 列里程碑卡片
-@source: 样式样例 · 图片容器与里程碑跟踪条
+@tracker: 08 · 上下通栏
 
 ## block:image（架构图容器）与 block:signposts（里程碑跟踪条）
 
 \`\`\`block:image
 title: block:image（支持库内图片路径、[[双链]]、HTTPS 与内联 SVG）
-unit: "fit: contain"
 src: "${makeSpecimenSvgDataUrl()}"
 caption: 图片容器自动按同槽位剩余高度计算尺寸，导出 HTML/PDF 时自动内嵌库内图片。
 fit: contain
@@ -486,9 +456,7 @@ items:
 
   // P11: split-50-50 + waterfall + dual-axis
   pages.push(`@layout: split-50-50
-@tracker: 09 · 原生图表 (1/3) | @layout: split-50-50 · chart:waterfall · chart:dual-axis
-@subtitle: 全部图表内置 Plotly 2.35.2 离线渲染，随 light / dark 主题自动切换底色、网格与色板
-@source: 样式样例 · 瀑布桥与上下分层双轴图
+@tracker: 09 · 原生图表 (1/3)
 
 ## chart:waterfall（瀑布桥）与 chart:dual-axis（上下分层双轴图）
 
@@ -523,9 +491,7 @@ notes:
 
   // P12: split-60-40 + stacked-combo + hbar
   pages.push(`@layout: split-60-40
-@tracker: 10 · 原生图表 (2/3) | @layout: split-60-40 · chart:stacked-combo · chart:hbar
-@subtitle: 左 61.5% 适合多序列时序堆叠图，右 36% 适合横向排行柱图
-@source: 样式样例 · 堆叠组合图与横向条图
+@tracker: 10 · 原生图表 (2/3)
 
 ## chart:stacked-combo（堆叠+折线）与 chart:hbar（横向排行图）
 
@@ -562,9 +528,7 @@ items:
 
   // P13: split-40-60 + bar + line
   pages.push(`@layout: split-40-60
-@tracker: 11 · 原生图表 (3/3) | @layout: split-40-60 · chart:bar · chart:line
-@subtitle: 左 36% 配分组/堆叠柱图，右 61.5% 配多序列折线图与参考线
-@source: 样式样例 · 柱图与多线折线图
+@tracker: 11 · 原生图表 (3/3)
 
 ## chart:bar（分组柱图）与 chart:line（多序列折线图）
 
@@ -596,8 +560,7 @@ notes:
 
   // P14: split-50-50 + football-field + scenario-fan
   pages.push(`@layout: split-50-50
-@tracker: 12 · 估值与情景图 | @layout: split-50-50 · chart:football-field · chart:scenario-fan
-@source: 样式样例 · 估值区间条与情景扇形图
+@tracker: 12 · 估值与情景图
 
 ## chart:football-field（估值区间）与 chart:scenario-fan（情景扇形）
 
@@ -634,14 +597,12 @@ bearName: 悲观
 
   // P15: split-50-50 + scatter + heatmap
   pages.push(`@layout: split-50-50
-@tracker: 13 · 散点与热力图 | @layout: split-50-50 · chart:scatter · chart:heatmap
-@source: 样式样例 · 回归散点图与二维热力矩阵
+@tracker: 13 · 散点与热力图
 
 ## chart:scatter（OLS 拟合散点）与 chart:heatmap（敏感性热力图）
 
 \`\`\`chart:scatter
 title: chart:scatter（自动 OLS 回归线与 R²）
-unit: EV/EBITDA vs 增速
 xLabel: "营收增速 (%)"
 yLabel: "EV/EBITDA (x)"
 trendline: true
@@ -677,15 +638,13 @@ valFmt: "\${:.0f}"
   ].join("\n");
 
   pages.push(`@layout: split-56-44
-@tracker: 14 · 扩展与注册表 | @layout: split-56-44 · chart:plotly · 实时组件清单
-@takeaway[em|一键再生]: 修改样式或新增组件后，运行命令面板「Readout: 生成全样式预览样例」或 \`doctor --showcase\` 即可自动刷新本样例。
+@tracker: 14 · 扩展与注册表
 @source: 自动读取 ThemeRegistry / LayoutRegistry / BlockRegistry / ChartRegistry
 
 ## chart:plotly（原生透传）与当前注册表实时清单
 
 \`\`\`chart:plotly
 title: chart:plotly（原生 Plotly data/layout 逃生舱）
-unit: 环形占比示例
 data:
   - type: pie
     hole: 0.56
@@ -703,7 +662,7 @@ layout:
 | [w:26%] 注册表类别 | [w:74% wrap] 当前全部已注册 ID（由引擎实时生成） |
 | :--- | :--- |
 ${inventoryRows}
-^ 兼容别名：\`gs-light\` / \`ms-editorial\` 自动映射至 \`light\`，\`dark-boardroom\` 自动映射至 \`dark\`，存量文档零破坏。`);
+^ 兼容别名：\`gs-light\` / \`ms-editorial\` 映射至 \`light\`，\`dark-boardroom\` 映射至 \`dark\`。`);
 
   // Automatically append showcase pages for any newly registered layouts, blocks, or charts not in the curated pages above
   const extraBlocks = blocks.filter((b) => !coveredBlocks.has(b.id));
@@ -712,8 +671,7 @@ ${inventoryRows}
 
   for (const b of extraBlocks) {
     pages.push(`@layout: single
-@tracker: 自动扩展组件 | block:${b.id}
-@source: 自动从 BlockRegistry 生成
+@tracker: 自动扩展组件
 
 ## 扩展块组件：block:${b.id}
 
@@ -724,8 +682,7 @@ ${b.example.trim()}
 
   for (const c of extraCharts) {
     pages.push(`@layout: single
-@tracker: 自动扩展图表 | chart:${c.id}
-@source: 自动从 ChartRegistry 生成
+@tracker: 自动扩展图表
 
 ## 扩展图表：chart:${c.id}
 
@@ -737,8 +694,7 @@ ${c.example.trim()}
   for (const l of extraLayouts) {
     const slotContent = Array.from({ length: Math.max(1, l.slots) }, (_, idx) => `### Slot ${idx + 1}\n\n版式 \`${l.id}\` 第 ${idx + 1} 槽位占位预览。`).join("\n\n+++\n\n");
     pages.push(`@layout: ${l.id}
-@tracker: 自动扩展版式 | @layout: ${l.id}
-@source: 自动从 LayoutRegistry 生成
+@tracker: 自动扩展版式
 
 ## 扩展版式：${l.id}（${l.slots} 槽位）
 

@@ -90,7 +90,7 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--json` | Machine-readable JSON output |
 | `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, CDN Plotly; for Raft Artifacts/embeds) and exit |
 | `--with-toolbar` | Keep the interactive toolbar and outline sidebar when using `--export-html` |
-| `--storyline` | Print page-by-page titles, takeaways, and `@source` presence, then exit |
+| `--storyline` | Print page-by-page layout and titles, then exit |
 | `--reference` | Print the generated component reference |
 | `--showcase [file]` | Generate an all-styles showcase Readout (`.md`) to `[file]` or stdout (combine with `--theme light\|dark`) |
 | `--version` | Print the Doctor build id |
