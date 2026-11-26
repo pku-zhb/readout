@@ -131,8 +131,10 @@ Layout, auto-fit, and rendering:
 | `PAGE_OVERFLOW_Y` | ERROR | view + Doctor | Content still exceeds 720px height after auto-fit and continuation |
 | `PAGE_OVERFLOW_X` | ERROR | view + Doctor | Content exceeds 1280px width |
 | `MISSING_IMAGE` | ERROR | view + Doctor | Vault image referenced by `block:image` was not found |
-| `PLOTLY_UNAVAILABLE` | ERROR | view | Bundled `plotly.min.js` missing or failed to load |
-| `PLOTLY_RENDER_ERR` | ERROR | view | Plotly threw an error rendering a chart |
+| `CHART_ENGINE_UNAVAILABLE` | ERROR | view | Bundled `plotly.min.js` missing or failed to load |
+| `CHART_RENDER_ERR` | ERROR | view | Plotly threw an error rendering a chart |
+| `UNKNOWN_CHART_ENGINE` | ERROR | Compiler | Unsupported chart engine in frontmatter |
+| `ECHARTS_ERR` | ERROR | Doctor | ECharts could not render the option |
 | `PLOTLY_ERR` | ERROR | Doctor | Plotly threw an error rendering a chart |
 | `LEGEND_OVERLAP` | ERROR | Doctor | Legend entries overlap each other |
 | `LEGEND_PLOT_OVERLAP` | ERROR | Doctor | Legend overlaps the plot area |
@@ -155,3 +157,7 @@ Doctor environment:
 ## 8. Plugin API
 
 `app.plugins.plugins["readout"].api` (also `window.Readout`) exposes `buildId`, `plotlyVersion`, the four registries (`ThemeRegistry`, `LayoutRegistry`, `BlockRegistry`, `ChartRegistry`), `parseReadout`, `compileReadout`, `validateReadout`, `fitPages`, `measurePages`, `renderComponentReference`, `generateShowcaseReadout`, `ensurePlotly()`, `plotlyPath()`, and `customThemesFolder()`.
+
+## Chart engines
+
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.

@@ -7,6 +7,7 @@ import { renderComponentReference } from "./core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./core/registries";
 import { generateShowcaseReadout } from "./core/showcase";
 import { registerCustomTheme } from "./core/themes";
+import { ensureECharts, echartsPath } from "./obsidian/echarts";
 import { ensurePlotly, plotlyPath } from "./obsidian/plotly";
 import { DEFAULT_SETTINGS, type ReadoutSettings, ReadoutSettingTab, normalizeExportFolder } from "./obsidian/settings";
 import { ReadoutView, VIEW_TYPE_READOUT } from "./obsidian/view";
@@ -32,6 +33,8 @@ export default class ReadoutPlugin extends Plugin {
     measurePages,
     renderComponentReference,
     generateShowcaseReadout,
+    ensureECharts: () => ensureECharts(this),
+    echartsPath: () => echartsPath(this),
     ensurePlotly: () => ensurePlotly(this),
     plotlyPath: () => plotlyPath(this),
     customThemesFolder: () => this.settings.customThemesFolder,

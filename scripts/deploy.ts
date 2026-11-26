@@ -22,7 +22,7 @@ const vaultName = process.env.READOUT_VAULT_NAME || "Harbor Drive";
 const pluginDir = join(vaultRoot, ".obsidian/plugins/readout");
 const skillDir = process.env.READOUT_SKILL_DIR || join(vaultRoot, "07 Codex/skills/readout");
 
-const PLUGIN_FILES = ["main.js", "manifest.json", "styles.css", "plotly.min.js"];
+const PLUGIN_FILES = ["main.js", "manifest.json", "styles.css", "plotly.min.js", "echarts.min.js"];
 
 const git = (...a: string[]) => execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
 const run = (cmd: string, a: string[]) => execFileSync(cmd, a, { cwd: root, stdio: "inherit" });

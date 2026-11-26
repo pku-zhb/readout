@@ -5,7 +5,7 @@ description: Render and validate fixed-canvas (1280×720) Readout pages in Obsid
 
 # Readout (`readout`)
 
-Readout is a Markdown-to-pages rendering tool for Obsidian (1280×720 fixed canvas, native bundled Plotly charts, pure-text DSL). It handles layout, typography, charts, export, and objective render QA — it prescribes no storyline, density, or writing style.
+Readout is a Markdown-to-pages rendering tool for Obsidian (1280×720 fixed canvas, bundled ECharts and Plotly charts, pure-text DSL). It handles layout, typography, charts, export, and objective render QA — it prescribes no storyline, density, or writing style.
 
 ## References
 
@@ -23,4 +23,8 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 - The Doctor checks render integrity only (DSL syntax, live layout overflow after auto-fit, chart label/legend collisions, missing vault images, minimum legibility).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
 - Live layout checks require Obsidian running with the `readout` plugin enabled (`--static-only` skips the live check explicitly).
-- Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + CDN Plotly by default; add `--with-toolbar` to keep the toolbar/outline).
+- Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + pinned chart CDN by default; add `--with-toolbar` to keep the toolbar/outline).
+
+## Chart engines
+
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.

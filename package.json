@@ -11,6 +11,7 @@
     "deploy": "bun scripts/deploy.ts"
   },
   "dependencies": {
+    "echarts": "6.0.0",
     "plotly.js-dist-min": "2.35.2",
     "yaml": "^2.7.0"
   }

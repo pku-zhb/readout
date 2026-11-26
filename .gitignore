@@ -3,4 +3,5 @@ node_modules/
 # Build outputs (released per commit by scripts/deploy.ts)
 main.js
 plotly.min.js
+echarts.min.js
 dist/

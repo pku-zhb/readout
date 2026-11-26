@@ -22,7 +22,7 @@ function makeSpecimenSvgDataUrl(): string {
     `<path d="M472 110 L524 110" stroke="#94A3B8" stroke-width="2" marker-end="url(#a)"/>`,
     `<rect x="532" y="54" width="180" height="112" rx="4" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5"/>`,
     `<text x="622" y="98" font-size="14" font-weight="700" fill="#0F766E">1280×720 Canvas</text>`,
-    `<text x="622" y="124" font-size="12" fill="#64748B">Plotly + Auto-Fit</text>`,
+    `<text x="622" y="124" font-size="12" fill="#64748B">Charts + Auto-Fit</text>`,
     `<path d="M720 110 L768 110" stroke="#94A3B8" stroke-width="2" marker-end="url(#a)"/>`,
     `<rect x="776" y="54" width="148" height="112" rx="4" fill="#0B1F3A"/>`,
     `<text x="850" y="98" font-size="14" font-weight="700" fill="#FFFFFF">Outputs</text>`,
@@ -121,7 +121,7 @@ subtitle: 左侧强调色竖条 + 顶部编号 + 大标题与副标题 + 底部 
 points:
   - [01 · 文字与排版, "text-2col · Markdown · analysis · qa · callout"]
   - [02 · 表格与指标, "single · asym-flow · pillars-3/4 · bento-2x2"]
-  - [03 · 图表全集, "11 种内置 Plotly 图表与 notes 批注"]
+  - [03 · 图表全集, "语义图表、原生配置与 notes 批注"]
   - [04 · 注册表总览, "自动同步新增组件与全部主题 token"]
 \`\`\``);
 
@@ -703,6 +703,7 @@ ${slotContent}`);
 
   return `---
 readout: true
+chartEngine: echarts
 theme: ${themeId}
 ---
 

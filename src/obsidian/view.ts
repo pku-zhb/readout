@@ -10,6 +10,8 @@ import { ThemeRegistry } from "../core/registries";
 import type { Diagnostic } from "../core/types";
 import type ReadoutPlugin from "../main";
 import { buildStandaloneHtml } from "./exporter";
+import { drawChart } from "../core/draw";
+import { ensureECharts, readEChartsSource } from "./echarts";
 import { ensurePlotly, readPlotlySource } from "./plotly";
 
 export const VIEW_TYPE_READOUT = "readout";
@@ -68,6 +70,7 @@ export class ReadoutView extends TextFileView {
   private pendingEphemeralState: any = null;
   private pageChangeListeners = new Set<(idx: number) => void>();
   private outlineChangeListeners = new Set<() => void>();
+  private loadedECharts: any = null;
   private loadedPlotly: any = null;
   private renderSeq = 0;
   private hasRenderedOnce = false;
@@ -589,11 +592,13 @@ export class ReadoutView extends TextFileView {
   }
 
   private purgeCharts(): void {
-    if (!this.stageEl || !this.loadedPlotly?.purge) return;
+    if (!this.stageEl) return;
     const plots = Array.from(this.stageEl.querySelectorAll(".ro-plot")) as HTMLElement[];
     for (const el of plots) {
       try {
-        this.loadedPlotly.purge(el);
+        const ec = this.loadedECharts?.getInstanceByDom(el);
+        if (ec) ec.dispose();
+        else this.loadedPlotly?.purge(el);
       } catch {
         // ignore purge errors on detached nodes
       }
@@ -652,29 +657,30 @@ export class ReadoutView extends TextFileView {
     if (compiled.charts.length > 0) {
       let Plotly: any = null;
       try {
-        Plotly = await ensurePlotly(this.plugin);
+        if (compiled.charts.some(c => !c.spec.option)) Plotly = await ensurePlotly(this.plugin);
+        if (compiled.charts.some(c => c.spec.option)) this.loadedECharts = await ensureECharts(this.plugin);
         this.loadedPlotly = Plotly;
       } catch (err: any) {
         compiled.diagnostics.push({
           severity: "ERROR",
-          code: "PLOTLY_UNAVAILABLE",
+          code: "CHART_ENGINE_UNAVAILABLE",
           location: "Plugin",
           message: String(err?.message || err),
-          fix: "Reinstall the readout release so plotly.min.js sits next to main.js.",
+          fix: "Reinstall the readout release so the chart engine bundles sit next to main.js.",
         });
       }
       if (seq !== this.renderSeq) return;
-      if (Plotly) {
+      if (Plotly || this.loadedECharts) {
         for (const ch of compiled.charts) {
           if (seq !== this.renderSeq) return;
           const plotEl = this.stageEl.querySelector(`#${ch.domId}`) as HTMLElement | null;
           if (plotEl) {
             try {
-              await Plotly.newPlot(plotEl, ch.spec.data, ch.spec.layout, ch.spec.config);
+              await drawChart(plotEl, ch.spec, Plotly, this.loadedECharts);
             } catch (err: any) {
               compiled.diagnostics.push({
                 severity: "ERROR",
-                code: "PLOTLY_RENDER_ERR",
+                code: "CHART_RENDER_ERR",
                 location: `${ch.pageLabel} S${ch.slotIndex}`,
                 message: String(err?.message || err),
                 fix: "Check chart numeric arrays and YAML schema.",
@@ -859,7 +865,7 @@ export class ReadoutView extends TextFileView {
         this.file.basename,
         compiled,
         css,
-        { inline: await readPlotlySource(this.plugin) },
+        { inline: await readPlotlySource(this.plugin), echarts: await readEChartsSource(this.plugin) },
         { capturePageIndex: idx }
       );
       const img = await this.runOffscreenRender(html, async (win) => await win.webContents.capturePage());
@@ -880,7 +886,7 @@ export class ReadoutView extends TextFileView {
     const compiled = await this.inlineVaultImages(compileReadout(ast, this.themeOverride || undefined));
     const css = await this.plugin.readPluginCss();
     const plotly = this.plugin.settings.embedPlotlyInExport
-      ? { inline: await readPlotlySource(this.plugin) }
+      ? { inline: await readPlotlySource(this.plugin), echarts: await readEChartsSource(this.plugin) }
       : ({ cdn: true } as const);
     const html = buildStandaloneHtml(this.file.basename, compiled, css, plotly);
 
@@ -899,7 +905,7 @@ export class ReadoutView extends TextFileView {
     const compiled = await this.inlineVaultImages(compileReadout(ast, this.themeOverride || undefined));
     const css = await this.plugin.readPluginCss();
     // Offline render: always inline Plotly and vault images.
-    const html = buildStandaloneHtml(this.file.basename, compiled, css, { inline: await readPlotlySource(this.plugin) });
+    const html = buildStandaloneHtml(this.file.basename, compiled, css, { inline: await readPlotlySource(this.plugin), echarts: await readEChartsSource(this.plugin) });
 
     if (getElectronRemote()?.BrowserWindow) {
       const notice = new Notice("正在生成矢量 PDF…", 0);

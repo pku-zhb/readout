@@ -144,3 +144,7 @@ Not supported: nested lists, inline Markdown images (use `block:image`), Markdow
 - **Row modifiers** at the start of cell 1: `[total]` (bold total row with top rule), `[alert]` (negative highlight), `[pos]` (positive highlight), `[group]` (section divider row; spans full width when remaining cells are empty), `[muted]` (de-emphasized memo row).
 - **Table footnotes**: lines immediately following a table starting with `^ ` render as small muted notes directly below the table (optional; omit by default unless needed to prevent misreading).
 - Use `\|` for a literal pipe; `|` inside `[[target|label]]` requires no escaping.
+
+## Chart engines
+
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.

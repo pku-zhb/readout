@@ -18,6 +18,7 @@ import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
 import { compileReadout, type CompiledReadout } from "../src/core/compiler";
 import { buildStandaloneHtml } from "../src/obsidian/exporter";
+import { drawChart } from "../src/core/draw";
 import { fitPages, measurePages, overflowDiagnostics, type PageMeasure } from "../src/core/limits";
 import { ensureBuiltinsRegistered, parseReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
@@ -32,7 +33,8 @@ Options:
   --screenshots <dir>  Also export 1280x720 PNGs of every rendered page to <dir>
   --vault <name>       Obsidian vault name (default: folder that contains .obsidian)
   --json               Machine-readable output
-  --export-html <file> Export standalone HTML headlessly (chromeless + CDN Plotly by default) and exit
+  --inline             Inline the required chart engines in exported HTML for offline use
+  --export-html <file> Export standalone HTML headlessly (chromeless + pinned chart CDN by default) and exit
   --with-toolbar       Keep the interactive toolbar and outline sidebar when using --export-html
   --storyline          Print page-by-page outline (layout and titles) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
@@ -225,7 +227,20 @@ if (exportHtmlPath) {
   }
   const title = basename(readoutPath).replace(/\.md$/i, "");
   const withImgs = inlineLocalImages(compiled, readoutPath, vaultRoot);
-  const html = buildStandaloneHtml(title, withImgs, stylesCss, { cdn: true }, { chromeless: !withToolbar });
+  function engineFile(name: string): string {
+    const candidates = [
+      vaultRoot && join(vaultRoot, ".obsidian/plugins/readout", name),
+      resolve(import.meta.dir, "..", name), resolve(import.meta.dir, name),
+    ];
+    const file = candidates.find((p): p is string => !!p && existsSync(p));
+    if (!file) throw new Error("Offline export needs the installed Readout engine " + name);
+    return readFileSync(file, "utf8");
+  }
+  const embed = args.includes("--inline") ? {
+    inline: withImgs.charts.some(c => !c.spec.option) ? engineFile("plotly.min.js") : "",
+    echarts: withImgs.charts.some(c => c.spec.option) ? engineFile("echarts.min.js") : "",
+  } : { cdn: true as const };
+  const html = buildStandaloneHtml(title, withImgs, stylesCss, embed, { chromeless: !withToolbar });
   mkdirSync(dirname(exportHtmlPath), { recursive: true });
   writeFileSync(exportHtmlPath, html, "utf8");
   console.log(`Exported Readout HTML (${withToolbar ? "with toolbar" : "chromeless"}, ${withImgs.pagesHtml.length} pages): ${exportHtmlPath}`);
@@ -252,6 +267,7 @@ function writeProbePayload(): string {
     domId: c.domId,
     pageLabel: c.pageLabel,
     slotIndex: c.slotIndex,
+    ...c.spec,
     data: c.spec.data,
     layout: c.spec.layout,
     config: c.spec.config,
@@ -278,10 +294,6 @@ function buildEvalScript(payloadPath: string): string {
   if (!plugin || !plugin.api || typeof plugin.api.ensurePlotly !== "function") {
     return JSON.stringify({ ok: false, reason: "readout plugin is not enabled in this vault, or it is older than this Doctor" });
   }
-  let Plotly;
-  try { Plotly = await plugin.api.ensurePlotly(); }
-  catch (e) { return JSON.stringify({ ok: false, reason: "bundled Plotly failed to load: " + String(e && e.message || e) }); }
-
   const fitPages = ${fitPages.toString()};
   const measurePages = ${measurePages.toString()};
   const P = JSON.parse(fs.readFileSync(${JSON.stringify(payloadPath)}, "utf8"));
@@ -289,6 +301,14 @@ function buildEvalScript(payloadPath: string): string {
   const cssVars = P.cssVars;
   const pagesHtml = P.pagesHtml;
   const charts = P.charts;
+  let Plotly, ec;
+  try {
+    if (charts.some(c => !c.option)) Plotly = await plugin.api.ensurePlotly();
+    if (charts.some(c => c.option)) ec = await plugin.api.ensureECharts();
+  } catch (e) {
+    return JSON.stringify({ok:false, reason:"Bundled chart engine failed to load: " + String(e)});
+  }
+  const draw = ${drawChart.toString()};
   const shotDir = P.shotDir;
   const readoutRelPath = P.readoutRelPath;
 
@@ -335,7 +355,7 @@ function buildEvalScript(payloadPath: string): string {
       const el = root.querySelector("#" + ch.domId);
       if (!el) continue;
       let err = null;
-      try { await Plotly.newPlot(el, ch.data, ch.layout, ch.config); } catch (e) { err = String(e && e.message || e); }
+      try { await draw(el, ch, Plotly, ec); if(ch.option && !el.querySelector("svg path,svg rect,svg text")) throw new Error("ECharts SVG is empty"); } catch (e) { err = String(e && e.message || e); }
       const svgRect = el.getBoundingClientRect();
       const legItems = Array.from(el.querySelectorAll("g.legend g.traces")).map(box).filter(function (x) { return x.w > 0 && x.h > 0; });
       const legOverlaps = [];
@@ -350,7 +370,7 @@ function buildEvalScript(payloadPath: string): string {
         const L = legEl.getBoundingClientRect(), P = plotEl.getBoundingClientRect();
         if (L.width > 0 && P.width > 0) legPlotOverlap = Math.max(0, Math.round(Math.min(L.bottom, P.bottom) - Math.max(L.top, P.top)));
       }
-      const labels = Array.from(el.querySelectorAll("g.bartext text, g.textpoint text, g.annotation-text-g")).map(box).filter(function (x) { return x.text.length > 0 && x.w > 1 && x.h > 1; });
+      const labels = Array.from(el.querySelectorAll(ch.option ? "svg text" : "g.bartext text, g.textpoint text, g.annotation-text-g")).map(box).filter(function (x) { return x.text.length > 0 && x.w > 1 && x.h > 1; });
       const dataOverlaps = [];
       for (let a = 0; a < labels.length; a++) for (let b = a + 1; b < labels.length; b++) {
         const o = overlaps(labels[a], labels[b], 3);
@@ -390,7 +410,7 @@ function buildEvalScript(payloadPath: string): string {
       }
       const tiltedTicks = Array.from(el.querySelectorAll(".xtick text, .ytick text")).filter(function (t) { return (t.getAttribute("transform") || "").indexOf("rotate") >= 0; }).length;
       const deformedBars = Array.from(el.querySelectorAll("g.bartext")).filter(function (t) { const tr = t.getAttribute("transform") || ""; return tr.indexOf("rotate") >= 0 || /scale\\(0\\.[0-7]/.test(tr); }).length;
-      chartResults.push({ pageLabel: ch.pageLabel, slotIndex: ch.slotIndex, err: err, legOverlaps: legOverlaps, legPlotOverlap: legPlotOverlap, dataOverlaps: dataOverlaps, edgeClips: edgeClips.slice(0, 4), elemOverlaps: elemOverlaps, tiltedTicks: tiltedTicks, deformedBars: deformedBars });
+      chartResults.push({ engine: ch.option ? "echarts" : "plotly", pageLabel: ch.pageLabel, slotIndex: ch.slotIndex, err: err, legOverlaps: legOverlaps, legPlotOverlap: legPlotOverlap, dataOverlaps: dataOverlaps, edgeClips: edgeClips.slice(0, 4), elemOverlaps: elemOverlaps, tiltedTicks: tiltedTicks, deformedBars: deformedBars });
     }
     fitPages(root);
     var pages = measurePages(root);
@@ -411,6 +431,7 @@ function buildEvalScript(payloadPath: string): string {
       }
     }
   } finally {
+    if(ec) for(const el of root.querySelectorAll(".ro-plot")) ec.getInstanceByDom(el)?.dispose();
     host.remove();
   }
 
@@ -431,7 +452,9 @@ function buildEvalScript(payloadPath: string): string {
           return tag.indexOf(" src=") >= 0 ? tag.replace(/ src="[^"]*"/, ' src="' + abs + '"') : tag.replace("<img ", '<img src="' + abs + '" ');
         });
       });
-      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'><script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + shotPagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";const fitPages=" + fitPages.toString() + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await Plotly.newPlot(e,c.data,c.layout,c.config);}fitPages(document.body);window.__totalPages=document.querySelectorAll('.ro-page-shell').length;window.__ready=true;};<\\/script></body></html>";
+      const ecFile = ec ? path.join(app.vault.adapter.basePath, plugin.api.echartsPath()) : null;
+      const ecTag = ecFile ? "<script src='file://" + encodeURI(ecFile) + "'></script>" : "";
+      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'>" + ecTag + "<script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + shotPagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";const fitPages=" + fitPages.toString() + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await (" + draw.toString() + ")(e,c,window.Plotly,window.echarts);}fitPages(document.body);window.__totalPages=document.querySelectorAll('.ro-page-shell').length;window.__ready=true;};<\\/script></body></html>";
       fs.mkdirSync(shotDir, { recursive: true });
       const tmpHtml = path.join(shotDir, "__render.html");
       fs.writeFileSync(tmpHtml, page);
@@ -467,7 +490,7 @@ function chartDiagnostics(c: any): Diagnostic[] {
   const loc = `${c.pageLabel} S${c.slotIndex}`;
   const out: Diagnostic[] = [];
   const err = (code: string, message: string, fix: string) => out.push({ severity: "ERROR", code, location: loc, message, fix });
-  if (c.err) err("PLOTLY_ERR", c.err, "Fix chart numeric arrays or YAML schema.");
+  if (c.err) err(c.engine === "echarts" ? "ECHARTS_ERR" : "PLOTLY_ERR", c.err, "Fix chart numeric arrays or YAML schema.");
   if (c.legOverlaps?.length) {
     const o = c.legOverlaps[0];
     err("LEGEND_OVERLAP", `Legend items overlap (${o.a} vs ${o.b}: ${o.xOverlap}px).`, "Use a wider chart slot or adjust legend layout.");

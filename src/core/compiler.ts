@@ -1,3 +1,4 @@
+import { chartDefaults, semanticOption } from "./echarts";
 import { escapeHtml, renderInline, renderMarkdown } from "./markdown";
 import { ensureBuiltinsRegistered, validateReadout } from "./parser";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./registries";
@@ -136,7 +137,7 @@ export function compileReadout(readout: ReadoutAST, themeOverride?: string): Com
 
   const charts: ChartMount[] = [];
   const totalPages = readout.pages.length;
-  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts));
+  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts, readout.frontmatter.chartEngine === "echarts"));
   const outline = readout.pages.map(buildOutlineEntry);
 
   return {
@@ -153,7 +154,7 @@ function compilePage(
   page: PageAST,
   totalPages: number,
   theme: ThemeSpec,
-  charts: ChartMount[]
+  charts: ChartMount[], useECharts: boolean
 ): string {
   const layout = LayoutRegistry.get(page.layoutId) || LayoutRegistry.get("single")!;
   const hasTakeaway = Boolean(page.takeaway);
@@ -199,6 +200,13 @@ function compilePage(
           return `<div class="ro-err">Unknown chart:${escapeHtml(item.chartType)}</div>`;
         }
         const compiled = cSpec.compile(item.parsed, ctx);
+        if (item.chartType === "echarts" || (useECharts && item.chartType !== "plotly")) {
+          compiled.option = item.chartType === "echarts" ? {...chartDefaults(theme), ...item.parsed.option} : semanticOption(item.chartType, compiled, theme);
+          compiled.widthPx = ctx.slotDim.widthPx;
+          compiled.data = [];
+          compiled.layout = {};
+          compiled.config = {};
+        }
         const domId = `ro-plot-${page.index}-${sIdx}-${itemIdx}`;
         charts.push({
           domId,

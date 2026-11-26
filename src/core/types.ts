@@ -105,6 +105,8 @@ export interface BlockSpec {
 }
 
 export interface CompiledPlotlySpec {
+  option?: Record<string, any>;
+  widthPx?: number;
   title?: string;
   unit?: string;
   heightPx: number;

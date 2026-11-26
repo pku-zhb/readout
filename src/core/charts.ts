@@ -1480,6 +1480,17 @@ export const BUILTIN_CHARTS: ChartSpec[] = [
     },
   },
   {
+    id: "echarts",
+    summary: "Native Apache ECharts option (declarative YAML or JSON).",
+    fields: [...CHART_COMMON.filter(f => f.key !== "notes"), {key:"option",kind:"map",type:"EChartsOption",required:true,desc:"ECharts series and axes; use declarative formatter strings."}],
+    example: "option:\n  xAxis: {type: category, data: [Q1, Q2]}\n  yAxis: {type: value}\n  series: [{type: bar, data: [21, 24]}]",
+    validate(data) {
+      const series = data?.option?.series;
+      return series && (Array.isArray(series) ? series.length && series.every(s => s?.type) : series.type) ? [] : ["option.series must name at least one series type"];
+    },
+    compile(data, ctx) { return buildBasePlotly([], {}, ctx, data?.title, data?.unit, data?.height); },
+  },
+  {
     id: "plotly",
     summary: "Universal raw Plotly escape hatch (`data` + `layout` YAML/JSON) automatically styled with active theme.",
     fields: [

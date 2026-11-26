@@ -49,8 +49,8 @@ export class ReadoutSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("导出 HTML 内嵌 Plotly")
-      .setDesc("开：把 Plotly 打包进 HTML（约 4.6 MB），离线可看图表。关（默认）：引用同版本 CDN，文件小，但打开时需要联网。「导出 PDF」始终内嵌，不受此项影响。")
+      .setName("导出 HTML 内嵌图表引擎")
+      .setDesc("开：把本文使用的图表引擎打包进 HTML，离线可看图表。关（默认）：引用同版本 CDN，文件小，但打开时需要联网。「导出 PDF」始终内嵌，不受此项影响。")
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.embedPlotlyInExport).onChange(async (value) => {
           this.plugin.settings.embedPlotlyInExport = value;

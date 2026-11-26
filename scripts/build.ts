@@ -50,6 +50,8 @@ await bundle(
 );
 copyFileSync(resolve("node_modules/plotly.js-dist-min/plotly.min.js"), resolve("plotly.min.js"));
 
+copyFileSync(resolve("node_modules/echarts/dist/echarts.min.js"), resolve("echarts.min.js"));
+
 // 2. Doctor + strict skill docs + standalone browser core bundle
 rmSync(resolve("dist"), { recursive: true, force: true });
 mkdirSync(resolve("dist/skill/scripts"), { recursive: true });

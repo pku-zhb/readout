@@ -1,10 +1,11 @@
 import type { CompiledReadout } from "../core/compiler";
-import { PLOTLY_CDN_URL } from "../core/build-info";
+import { drawChart } from "../core/draw";
+import { ECHARTS_CDN_URL, PLOTLY_CDN_URL } from "../core/build-info";
 import { fitPages } from "../core/limits";
 import { escapeHtml } from "../core/markdown";
 
 /** How the exported HTML gets Plotly: inlined bundled source (offline) or the pinned CDN URL. */
-export type PlotlyEmbed = { inline: string } | { cdn: true };
+export type PlotlyEmbed = { inline: string; echarts?: string } | { cdn: true };
 
 export interface ExportHtmlOptions {
   /** When set, emit a chromeless 1280×720 single-page document for offscreen PNG capture. */
@@ -24,18 +25,23 @@ export function buildStandaloneHtml(
   plotly: PlotlyEmbed,
   opts?: ExportHtmlOptions
 ): string {
-  const plotlyTag =
-    "inline" in plotly
-      ? `<script>${plotly.inline.replace(/<\/script/gi, "<\\/script")}</script>`
-      : `<script src="${PLOTLY_CDN_URL}"></script>`;
-
+  const used = opts?.capturePageIndex === undefined ? compiled.charts : compiled.charts.filter(c => c.pageLabel === `P${opts.capturePageIndex + 1}`);
+  function script(url: string, source?: string) {
+    if ("cdn" in plotly) return `<script src="${url}"></script>`;
+    if (!source) throw new Error("Missing inline chart engine");
+    return `<script>${source.replace(/<\/script/gi, "<\\/script")}</script>`;
+  }
+  const plotlyTag = [
+    used.some(c => !c.spec.option) ? script(PLOTLY_CDN_URL, "inline" in plotly ? plotly.inline : undefined) : "",
+    used.some(c => c.spec.option) ? script(ECHARTS_CDN_URL, "inline" in plotly ? plotly.echarts : undefined) : "",
+  ].join("\n");
   if (opts?.capturePageIndex !== undefined) {
     const idx = Math.max(0, Math.min(compiled.pagesHtml.length - 1, opts.capturePageIndex));
     const pageHtml = compiled.pagesHtml[idx] || "";
     const pageLabel = `P${idx + 1}`;
     const pageCharts = compiled.charts
       .filter((c) => c.pageLabel === pageLabel)
-      .map((c) => ({ domId: c.domId, data: c.spec.data, layout: c.spec.layout, config: c.spec.config }));
+      .map((c) => ({ domId: c.domId, ...c.spec, data: c.spec.data, layout: c.spec.layout, config: c.spec.config }));
     const chartsJson = JSON.stringify(pageCharts).replace(/<\//g, "<\\/");
     return `<!DOCTYPE html>
 <html lang="zh-CN">
@@ -61,7 +67,7 @@ export function buildStandaloneHtml(
     window.addEventListener("load", async () => {
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
-        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
+        if (el) await (${drawChart.toString()})(el,c,window.Plotly,window.echarts);
       }
       fitPages(document.body);
       window.__ready = true;
@@ -92,6 +98,7 @@ export function buildStandaloneHtml(
   const chartsJson = JSON.stringify(
     compiled.charts.map((c) => ({
       domId: c.domId,
+      ...c.spec,
       data: c.spec.data,
       layout: c.spec.layout,
       config: c.spec.config,
@@ -144,7 +151,7 @@ export function buildStandaloneHtml(
       updateScale();
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
-        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
+        if (el) await (${drawChart.toString()})(el,c,window.Plotly,window.echarts);
       }
       fitPages(stage);
       window.__ready = true;
@@ -266,7 +273,7 @@ export function buildStandaloneHtml(
       updateScale();
       for (const c of CHARTS) {
         const el = document.getElementById(c.domId);
-        if (el && window.Plotly) await Plotly.newPlot(el, c.data, c.layout, c.config);
+        if (el) await (${drawChart.toString()})(el,c,window.Plotly,window.echarts);
       }
       fitPages(stage);
       shells = [...document.querySelectorAll(".ro-page-shell")];

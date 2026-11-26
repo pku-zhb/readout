@@ -471,6 +471,11 @@ export function validateReadout(readout: ReadoutAST): Diagnostic[] {
     });
   }
 
+  if (readout.frontmatter.chartEngine !== undefined && !["echarts", "plotly"].includes(readout.frontmatter.chartEngine)) {
+    diags.push({severity: "ERROR", code: "UNKNOWN_CHART_ENGINE", location: "Frontmatter",
+      message: "Unknown chartEngine.", fix: "Use echarts or plotly."});
+  }
+
   if (!ThemeRegistry.has(readout.themeId)) {
     diags.push({
       severity: "ERROR",

@@ -215,7 +215,7 @@ Extra slot content
     expect(inline).not.toContain("var x = '</script>'");
     expect(inline).not.toContain("cdn.plot.ly");
     const cdn = buildStandaloneHtml("t", compiled, "", { cdn: true });
-    expect(cdn).toContain(`src="https://cdn.plot.ly/plotly-2.35.2.min.js"`);
+    expect(cdn).toContain(`src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"`);
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]
@@ -339,7 +339,7 @@ valFmt: "\${:.0f}"
     expect(chromelessHtml).not.toContain("ro-toolbar");
     expect(chromelessHtml).not.toContain("ro-outline");
     expect(chromelessHtml).toContain("overflow: visible");
-    expect(chromelessHtml).toContain("cdn.plot.ly/plotly-");
+    expect(chromelessHtml).toContain("cdn.jsdelivr.net/npm/plotly.js-dist-min@");
     expect(chromelessHtml).toContain("fitPages(stage)");
     expect(capHtml).toContain("window.__ready = true");
     expect(capHtml).toContain("ro-plot-1-0-0");
@@ -506,8 +506,12 @@ Slot 4
     for (const id of ChartRegistry.ids()) {
       expect(mdLight).toContain(`\`\`\`chart:${id}`);
     }
-    for (const ch of compiledLight.charts) {
-      expect(ch.spec.config.typesetMath).toBe(false);
+    const legacy = compileReadout(parseReadout(mdLight.replace("chartEngine: echarts", "")));
+    expect(legacy.charts.filter(c => c.spec.option)).toHaveLength(1);
+    expect(compiledLight.charts.filter(c => c.spec.option).length).toBeGreaterThanOrEqual(11);
+    for (const {spec} of compiledLight.charts) {
+      if (spec.option) expect(spec.option.series.length).toBeGreaterThan(0);
+      else expect(spec.config.typesetMath).toBe(false);
     }
   });
 
