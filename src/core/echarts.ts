@@ -326,7 +326,7 @@ export function semanticOption(
                 : a.xanchor === "left"
                   ? "right"
                   : "top",
-            offset: [a.ax || a.xshift || 0, a.ay || -(a.yshift || 0)],
+            offset: [a.ax || a.xshift || 0, a.yref === "paper" && a.y === 1 && horizontal ? -20 : a.ay || -(a.yshift || 0)],
           },
         }))
         .filter((p: any) => p.coord.every((v: any) => v != null)),
