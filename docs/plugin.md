@@ -100,7 +100,7 @@ Exit codes: `0` no errors (`WARN` and `INFO` allowed), `1` at least one `ERROR`,
 Checks:
 
 1. **Syntax** — validates the file against the DSL syntax and registry schemas (`dsl.md`).
-2. **Live layout & legibility** — renders the note inside the running Obsidian using the bundled Plotly, runs `fitPages()` (auto-shrink + continuation splitting), and measures page bounds, font legibility, and SVG chart label/legend/element geometry. Requires Obsidian running, the `readout` plugin enabled, and the file inside the vault (otherwise reports `LIVE_DOM_UNAVAILABLE`; pass `--static-only` to opt out).
+2. **Live layout & legibility** — renders the note in a headless Chrome/Chromium browser using the local ECharts/Plotly bundles, runs `fitPages()` (auto-shrink + continuation splitting), and measures page bounds, font legibility, and SVG chart label/legend/element geometry (`--static-only` opts out).
 
 ## 7. Diagnostic Codes
 

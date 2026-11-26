@@ -3,17 +3,17 @@
  * Readout Doctor — objective render validator for Readout Markdown notes.
  *
  *   1. Syntax (strict DSL contract): frontmatter, directives, layouts, block/chart schemas.
- *   2. Live layout: renders the Readout inside running Obsidian (with bundled Plotly), runs
- *      the shared auto-fit / auto-continuation pass, and checks remaining overflow, chart
- *      label/legend/line collisions, missing vault images, and minimum legibility.
+ *   2. Live layout: renders the Readout in a headless Chromium/Chrome browser (with local
+ *      ECharts/Plotly bundles), runs the shared auto-fit / auto-continuation pass, and checks
+ *      remaining overflow, chart label/legend/line collisions, missing images, and minimum legibility.
  *
  * The Doctor checks render problems only; it enforces no writing style or content rules.
  * A live check that cannot run is an ERROR unless `--static-only` is passed explicitly.
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, dirname, join, relative, resolve } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import stylesCss from "../styles.css" with { type: "text" };
 import { BUILD_ID } from "../src/core/build-info";
 import { compileReadout, type CompiledReadout } from "../src/core/compiler";
@@ -29,9 +29,9 @@ import type { Diagnostic } from "../src/core/types";
 const USAGE = `Usage: doctor <readout.md> [options]
 
 Options:
-  --static-only        Skip the live Obsidian layout check (reported as SKIPPED, not an error)
+  --static-only        Skip the live browser layout check (reported as SKIPPED, not an error)
   --screenshots <dir>  Also export 1280x720 PNGs of every rendered page to <dir>
-  --vault <name>       Obsidian vault name (default: folder that contains .obsidian)
+  --vault <name>       Optional vault root hint (kept for compatibility)
   --json               Machine-readable output
   --inline             Inline the required chart engines in exported HTML for offline use
   --export-html <file> Export standalone HTML headlessly (chromeless + pinned chart CDN by default) and exit
@@ -167,6 +167,29 @@ if (storylineMode) {
 const compiled = compileReadout(ast);
 diagnostics.push(...compiled.diagnostics);
 
+function resolveEnginePath(name: string, vRoot: string | null): string | null {
+  const candidates = [
+    vRoot && join(vRoot, ".obsidian/plugins/readout", name),
+    resolve(import.meta.dir, "..", name),
+    resolve(import.meta.dir, name),
+    join(homedir(), "Harbor Drive/.obsidian/plugins/readout", name),
+    join(homedir(), "lab/obsidian/packages/readout", name),
+  ];
+  return candidates.find((p): p is string => !!p && existsSync(p)) ?? null;
+}
+
+function findLocalImage(rawSrc: string, mdPath: string, vRoot: string | null): string | null {
+  const cleaned = rawSrc.replace(/^\.\//, "");
+  const candidates = [
+    resolve(dirname(mdPath), cleaned),
+    ...(vRoot ? [join(vRoot, cleaned), join(vRoot, "05 Obsidian/Attachment", basename(cleaned))] : []),
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return null;
+}
+
 function inlineLocalImages(comp: CompiledReadout, mdPath: string, vRoot: string | null): CompiledReadout {
   const mimeFor = (ext: string) => {
     const e = ext.toLowerCase();
@@ -177,17 +200,6 @@ function inlineLocalImages(comp: CompiledReadout, mdPath: string, vRoot: string 
     if (e === "svg") return "image/svg+xml";
     return "application/octet-stream";
   };
-  const findFile = (rawSrc: string): string | null => {
-    const cleaned = rawSrc.replace(/^\.\//, "");
-    const candidates = [
-      resolve(dirname(mdPath), cleaned),
-      ...(vRoot ? [join(vRoot, cleaned), join(vRoot, "05 Obsidian/Attachment", basename(cleaned))] : []),
-    ];
-    for (const c of candidates) {
-      if (existsSync(c)) return c;
-    }
-    return null;
-  };
   const cache = new Map<string, string>();
   const pagesHtml = comp.pagesHtml.map((html) => {
     let out = html;
@@ -196,7 +208,7 @@ function inlineLocalImages(comp: CompiledReadout, mdPath: string, vRoot: string 
       if (/^(?:https?:\/\/|data:)/i.test(rawSrc)) continue;
       let dataUrl = cache.get(rawSrc);
       if (dataUrl === undefined) {
-        const found = findFile(rawSrc);
+        const found = findLocalImage(rawSrc, mdPath, vRoot);
         if (found) {
           const ext = found.split(".").pop() || "";
           dataUrl = `data:${mimeFor(ext)};base64,${readFileSync(found).toString("base64")}`;
@@ -228,11 +240,7 @@ if (exportHtmlPath) {
   const title = basename(readoutPath).replace(/\.md$/i, "");
   const withImgs = inlineLocalImages(compiled, readoutPath, vaultRoot);
   function engineFile(name: string): string {
-    const candidates = [
-      vaultRoot && join(vaultRoot, ".obsidian/plugins/readout", name),
-      resolve(import.meta.dir, "..", name), resolve(import.meta.dir, name),
-    ];
-    const file = candidates.find((p): p is string => !!p && existsSync(p));
+    const file = resolveEnginePath(name, vaultRoot);
     if (!file) throw new Error("Offline export needs the installed Readout engine " + name);
     return readFileSync(file, "utf8");
   }
@@ -253,16 +261,49 @@ let livePages: PageMeasure[] = [];
 let pluginBuild: string | null = null;
 let shotCount = 0;
 
-function obsidianRunning(): boolean {
-  try {
-    execFileSync("pgrep", ["-x", "Obsidian"], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
+function findChromeBinary(): string | null {
+  const envCandidates = [process.env.READOUT_CHROME, process.env.CHROME_PATH].filter((p): p is string => !!p);
+  const fixedCandidates = [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  ];
+  for (const c of [...envCandidates, ...fixedCandidates]) {
+    if (existsSync(c)) return c;
   }
+  for (const name of ["google-chrome", "chromium", "chromium-browser"]) {
+    const found = Bun.which(name);
+    if (found) return found;
+  }
+  return null;
 }
 
-function writeProbePayload(): string {
+function resolvePagesForBrowser(): { pagesHtml: string[]; missingImages: Array<{ pageLabel: string; src: string }> } {
+  const missingImages: Array<{ pageLabel: string; src: string }> = [];
+  const pagesHtml = compiled.pagesHtml.map((html) => {
+    const pageMatch = html.match(/<section\b[^>]*data-page="([^"]+)"/);
+    const pageLabel = pageMatch?.[1] || "Page";
+    let out = html;
+    for (const m of html.matchAll(/<img\b[^>]*data-ro-src="([^"]+)"[^>]*>/g)) {
+      const rawSrc = m[1].trim();
+      if (!rawSrc || /^(?:https?:\/\/|data:)/i.test(rawSrc)) continue;
+      const found = findLocalImage(rawSrc, readoutPath, vaultRoot);
+      if (!found) {
+        missingImages.push({ pageLabel, src: rawSrc });
+      } else {
+        const fileUrl = pathToFileURL(found).href;
+        const updated = m[0].includes("src=")
+          ? m[0].replace(/\bsrc="[^"]*"/, `src="${fileUrl}"`)
+          : m[0].replace(/<img\b/, `<img src="${fileUrl}"`);
+        out = out.replace(m[0], updated);
+      }
+    }
+    return out;
+  });
+  return { pagesHtml, missingImages };
+}
+
+function buildProbeHtml(pagesHtml: string[], plotlyFile: string | null, echartsFile: string | null): string {
   const charts = compiled.charts.map((c) => ({
     domId: c.domId,
     pageLabel: c.pageLabel,
@@ -272,90 +313,72 @@ function writeProbePayload(): string {
     layout: c.spec.layout,
     config: c.spec.config,
   }));
-  const payload = {
-    css: stylesCss,
-    cssVars: compiled.cssVarsStyle,
-    pagesHtml: compiled.pagesHtml,
-    charts,
-    shotDir: screenshotsDir,
-    readoutRelPath: vaultRoot ? relative(vaultRoot, readoutPath).replace(/\\/g, "/") : "",
-  };
-  const filePath = join(tmpdir(), `readout-doctor-${process.pid}-${Date.now()}.json`);
-  writeFileSync(filePath, JSON.stringify(payload), "utf8");
-  return filePath;
-}
+  const scriptTags = [
+    echartsFile ? `<script src="${pathToFileURL(echartsFile).href}"></script>` : "",
+    plotlyFile ? `<script src="${pathToFileURL(plotlyFile).href}"></script>` : "",
+  ].filter(Boolean).join("\n");
+  const safeChartsJson = JSON.stringify(charts).replace(/<\//g, "<\\/");
+  const safeCss = stylesCss.replace(/<\/style/gi, "<\\/style");
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+${scriptTags}
+<style>
+html, body { margin: 0; padding: 0; background: #ffffff; }
+${safeCss}
+.ro-doctor-probe .ro-page-shell { width: 1280px; height: auto; box-shadow: none; border-radius: 0; }
+body.ro-shot-mode { width: 1280px; height: 720px; overflow: hidden; }
+body.ro-shot-mode .ro-page-shell { display: none; width: 1280px; height: 720px; }
+body.ro-shot-mode .ro-page-shell.is-current { display: block; }
+body.ro-shot-mode .ro-page { transform: none !important; }
+</style>
+</head>
+<body>
+<div class="ro-view-root ro-doctor-probe" style="${compiled.cssVarsStyle}; --ro-scale: 1;">
+${pagesHtml.map((h) => `<div class="ro-page-shell">${h}</div>`).join("\n")}
+</div>
+<script>
+const C = ${safeChartsJson};
+const fitPages = ${fitPages.toString()};
+const measurePages = ${measurePages.toString()};
+const draw = ${drawChart.toString()};
 
-function buildEvalScript(payloadPath: string): string {
-  // Plain JS evaluated inside Obsidian. Reads large payload from temp file to avoid CLI ARG_MAX limits.
-  return `(async () => {
-  const fs = require("fs");
-  const path = require("path");
-  const plugin = app.plugins.plugins["readout"];
-  if (!plugin || !plugin.api || typeof plugin.api.ensurePlotly !== "function") {
-    return JSON.stringify({ ok: false, reason: "readout plugin is not enabled in this vault, or it is older than this Doctor" });
-  }
-  const fitPages = ${fitPages.toString()};
-  const measurePages = ${measurePages.toString()};
-  const P = JSON.parse(fs.readFileSync(${JSON.stringify(payloadPath)}, "utf8"));
-  const css = P.css;
-  const cssVars = P.cssVars;
-  const pagesHtml = P.pagesHtml;
-  const charts = P.charts;
-  let Plotly, ec;
+window.__showPage = function (idx) {
+  document.body.classList.add("ro-shot-mode");
+  document.querySelectorAll(".ro-page-shell").forEach(function (el, k) {
+    el.classList.toggle("is-current", k === idx);
+  });
+  window.dispatchEvent(new Event("resize"));
+};
+
+window.onload = async function () {
   try {
-    if (charts.some(c => !c.option)) Plotly = await plugin.api.ensurePlotly();
-    if (charts.some(c => c.option)) ec = await plugin.api.ensureECharts();
-  } catch (e) {
-    return JSON.stringify({ok:false, reason:"Bundled chart engine failed to load: " + String(e)});
-  }
-  const draw = ${drawChart.toString()};
-  const shotDir = P.shotDir;
-  const readoutRelPath = P.readoutRelPath;
+    const root = document.querySelector(".ro-doctor-probe");
+    const overlaps = function (A, B, min) {
+      const xo = Math.min(A.right, B.right) - Math.max(A.left, B.left);
+      const yo = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
+      return xo > min && yo > min ? { xo: Math.round(xo), yo: Math.round(yo) } : null;
+    };
+    const box = function (el) {
+      const r = el.getBoundingClientRect();
+      return { text: (el.textContent || "").trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height };
+    };
 
-  const host = document.createElement("div");
-  host.style.cssText = "position:fixed;left:-20000px;top:0;width:1280px;pointer-events:none;z-index:-1;";
-  const st = document.createElement("style");
-  st.textContent = css;
-  host.appendChild(st);
-  const root = document.createElement("div");
-  root.className = "ro-view-root ro-doctor-probe";
-  root.setAttribute("style", cssVars + "; --ro-scale: 1;");
-  root.innerHTML = pagesHtml.map(function (h) { return '<div class="ro-page-shell" style="width:1280px;height:auto;">' + h + "</div>"; }).join("\\n");
-  host.appendChild(root);
-  document.body.appendChild(host);
-
-  const missingImages = [];
-  const resolvedImageFiles = {};
-  const imgs = Array.from(root.querySelectorAll("img[data-ro-src]"));
-  for (const img of imgs) {
-    const rawSrc = (img.getAttribute("data-ro-src") || "").trim();
-    if (!rawSrc || /^(?:https?:\\/\\/|data:)/i.test(rawSrc)) continue;
-    const direct = app.vault.getAbstractFileByPath(rawSrc);
-    const tfile = (direct && direct.extension !== undefined) ? direct : app.metadataCache.getFirstLinkpathDest(rawSrc, readoutRelPath);
-    const pageLabel = (img.closest("section.ro-page") && img.closest("section.ro-page").getAttribute("data-page")) || "Page";
-    if (!tfile) {
-      missingImages.push({ pageLabel: pageLabel, src: rawSrc });
-    } else {
-      img.src = app.vault.getResourcePath(tfile);
-      resolvedImageFiles[rawSrc] = tfile.path;
-    }
-  }
-
-  const overlaps = function (A, B, min) {
-    const xo = Math.min(A.right, B.right) - Math.max(A.left, B.left);
-    const yo = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
-    return xo > min && yo > min ? { xo: Math.round(xo), yo: Math.round(yo) } : null;
-  };
-  const box = function (el) { const r = el.getBoundingClientRect(); return { text: (el.textContent || "").trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }; };
-
-  const chartResults = [];
-  const fontIssues = [];
-  try {
-    for (const ch of charts) {
+    const chartResults = [];
+    const fontIssues = [];
+    for (const ch of C) {
       const el = root.querySelector("#" + ch.domId);
       if (!el) continue;
       let err = null;
-      try { await draw(el, ch, Plotly, ec); if(ch.option && !el.querySelector("svg path,svg rect,svg text")) throw new Error("ECharts SVG is empty"); } catch (e) { err = String(e && e.message || e); }
+      try {
+        await draw(el, ch, window.Plotly, window.echarts);
+        if (ch.option && !el.querySelector("svg path,svg rect,svg text")) {
+          throw new Error("ECharts SVG is empty");
+        }
+      } catch (e) {
+        err = String((e && e.message) || e);
+      }
       const svgRect = el.getBoundingClientRect();
       const legItems = Array.from(el.querySelectorAll("g.legend g.traces")).map(box).filter(function (x) { return x.w > 0 && x.h > 0; });
       const legOverlaps = [];
@@ -383,7 +406,6 @@ function buildEvalScript(payloadPath: string): string {
         if (svgRect.left - dl.left > 4) edgeClips.push({ edge: "left", item: dl.text, px: Math.round(svgRect.left - dl.left) });
         if (dl.right - svgRect.right > 4) edgeClips.push({ edge: "right", item: dl.text, px: Math.round(dl.right - svgRect.right) });
       }
-      // Check data labels colliding with horizontal/vertical reference lines or scatter line paths (sample points along path)
       const elemOverlaps = [];
       const barLabels = Array.from(el.querySelectorAll("g.bartext text")).map(box).filter(function (x) { return x.text.length > 0 && x.w > 1 && x.h > 1; });
       const linePaths = Array.from(el.querySelectorAll("g.scatterlayer path.js-line, g.shapelayer path"));
@@ -412,9 +434,9 @@ function buildEvalScript(payloadPath: string): string {
       const deformedBars = Array.from(el.querySelectorAll("g.bartext")).filter(function (t) { const tr = t.getAttribute("transform") || ""; return tr.indexOf("rotate") >= 0 || /scale\\(0\\.[0-7]/.test(tr); }).length;
       chartResults.push({ engine: ch.option ? "echarts" : "plotly", pageLabel: ch.pageLabel, slotIndex: ch.slotIndex, err: err, legOverlaps: legOverlaps, legPlotOverlap: legPlotOverlap, dataOverlaps: dataOverlaps, edgeClips: edgeClips.slice(0, 4), elemOverlaps: elemOverlaps, tiltedTicks: tiltedTicks, deformedBars: deformedBars });
     }
+
     fitPages(root);
-    var pages = measurePages(root);
-    // Minimum legibility check across rendered workspace text (excluding chart SVGs)
+    const pages = measurePages(root);
     for (const sec of Array.from(root.querySelectorAll("section.ro-page"))) {
       const pLabel = sec.getAttribute("data-page") || "Page";
       const ws = sec.querySelector(".ro-workspace");
@@ -430,60 +452,241 @@ function buildEvalScript(payloadPath: string): string {
         }
       }
     }
-  } finally {
-    if(ec) for(const el of root.querySelectorAll(".ro-plot")) ec.getInstanceByDom(el)?.dispose();
-    host.remove();
+    window.__doctorResult = { ok: true, pages: pages, chartResults: chartResults, fontIssues: fontIssues, totalPages: document.querySelectorAll(".ro-page-shell").length };
+  } catch (e) {
+    window.__doctorResult = { ok: false, reason: String((e && e.message) || e) };
   }
+  window.__doctorReady = true;
+};
+</script>
+</body>
+</html>`;
+}
 
-  let shotError = null;
-  let shotCount = 0;
-  if (shotDir) {
-    try {
-      let remote = null;
-      try { remote = require("@electron/remote"); } catch (e) {}
-      if (!remote) { try { remote = require("electron").remote; } catch (e) {} }
-      if (!remote || !remote.BrowserWindow) throw new Error("Electron remote BrowserWindow is not available in this Obsidian build");
-      const plotlyFile = path.join(app.vault.adapter.basePath, plugin.api.plotlyPath());
-      const shotPagesHtml = pagesHtml.map(function (h) {
-        return h.replace(/<img\\b[^>]*data-ro-src="([^"]+)"[^>]*>/g, function (tag, src) {
-          const rel = resolvedImageFiles[src];
-          if (!rel) return tag;
-          const abs = "file://" + encodeURI(path.join(app.vault.adapter.basePath, rel));
-          return tag.indexOf(" src=") >= 0 ? tag.replace(/ src="[^"]*"/, ' src="' + abs + '"') : tag.replace("<img ", '<img src="' + abs + '" ');
-        });
-      });
-      const ecFile = ec ? path.join(app.vault.adapter.basePath, plugin.api.echartsPath()) : null;
-      const ecTag = ecFile ? "<script src='file://" + encodeURI(ecFile) + "'></script>" : "";
-      const page = "<!DOCTYPE html><html><head><meta charset='utf-8'>" + ecTag + "<script src='file://" + encodeURI(plotlyFile) + "'><\\/script><style>html,body{margin:0;padding:0;width:1280px;height:720px;overflow:hidden;}" + css + ".ro-page-shell{display:none;width:1280px;height:720px;box-shadow:none;border-radius:0;}.ro-page-shell.is-current{display:block;}.ro-page{transform:none !important;}</style></head><body><div class='ro-view-root' style='" + cssVars + ";--ro-scale:1;'>" + shotPagesHtml.map(function (h, i) { return "<div class='ro-page-shell" + (i === 0 ? " is-current" : "") + "'>" + h + "</div>"; }).join("") + "</div><script>const C=" + JSON.stringify(charts).replace(/<\\//g, "<\\\\/") + ";const fitPages=" + fitPages.toString() + ";window.onload=async()=>{for(const c of C){const e=document.getElementById(c.domId);if(e)await (" + draw.toString() + ")(e,c,window.Plotly,window.echarts);}fitPages(document.body);window.__totalPages=document.querySelectorAll('.ro-page-shell').length;window.__ready=true;};<\\/script></body></html>";
-      fs.mkdirSync(shotDir, { recursive: true });
-      const tmpHtml = path.join(shotDir, "__render.html");
-      fs.writeFileSync(tmpHtml, page);
-      const win = new remote.BrowserWindow({ show: false, width: 1280, height: 720, useContentSize: true, webPreferences: { offscreen: true } });
+class CdpClient {
+  private ws: WebSocket;
+  private nextId = 1;
+  private pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
+
+  private constructor(ws: WebSocket) {
+    this.ws = ws;
+    ws.onmessage = (ev) => {
       try {
-        await win.loadURL("file://" + encodeURI(tmpHtml));
-        for (let t = 0; t < 100; t++) {
-          if (await win.webContents.executeJavaScript("window.__ready === true")) break;
-          await new Promise(function (r) { setTimeout(r, 100); });
+        const msg = JSON.parse(String(ev.data));
+        if (msg.id && this.pending.has(msg.id)) {
+          const p = this.pending.get(msg.id)!;
+          this.pending.delete(msg.id);
+          if (msg.error) p.reject(new Error(msg.error.message || JSON.stringify(msg.error)));
+          else p.resolve(msg.result);
         }
-        const totalRendered = await win.webContents.executeJavaScript("window.__totalPages || 0");
-        for (let i = 0; i < totalRendered; i++) {
-          await win.webContents.executeJavaScript("document.querySelectorAll('.ro-page-shell').forEach(function(e,k){e.classList.toggle('is-current',k===" + i + ");});window.dispatchEvent(new Event('resize'));");
-          await new Promise(function (r) { setTimeout(r, 250); });
-          const img = await win.webContents.capturePage();
-          fs.writeFileSync(path.join(shotDir, "P" + String(i + 1).padStart(2, "0") + ".png"), img.toPNG());
-          shotCount++;
-        }
-      } finally {
-        win.destroy();
-        try { fs.unlinkSync(tmpHtml); } catch (e) {}
+      } catch {
+        // ignore malformed CDP event
       }
-    } catch (e) {
-      shotError = String(e && e.message || e);
-    }
+    };
+    ws.onclose = () => {
+      for (const [, p] of this.pending) p.reject(new Error("CDP WebSocket closed"));
+      this.pending.clear();
+    };
   }
 
-  return JSON.stringify({ ok: true, pluginBuild: plugin.api.buildId || null, pages: pages, chartResults: chartResults, missingImages: missingImages, fontIssues: fontIssues, shotError: shotError, shotCount: shotCount });
-})()`;
+  static connect(wsUrl: string): Promise<CdpClient> {
+    return new Promise((resolveConnect, rejectConnect) => {
+      const ws = new WebSocket(wsUrl);
+      const timer = setTimeout(() => {
+        try { ws.close(); } catch {}
+        rejectConnect(new Error("CDP WebSocket connection timed out"));
+      }, 10000);
+      ws.onopen = () => {
+        clearTimeout(timer);
+        resolveConnect(new CdpClient(ws));
+      };
+      ws.onerror = () => {
+        clearTimeout(timer);
+        rejectConnect(new Error("CDP WebSocket connection failed"));
+      };
+    });
+  }
+
+  send(method: string, params: Record<string, any> = {}, timeoutMs = 30000): Promise<any> {
+    const id = this.nextId++;
+    return new Promise((res, rej) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        rej(new Error(`CDP ${method} timed out`));
+      }, timeoutMs);
+      this.pending.set(id, {
+        resolve: (v) => { clearTimeout(timer); res(v); },
+        reject: (e) => { clearTimeout(timer); rej(e); },
+      });
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  close(): void {
+    try { this.ws.close(); } catch {}
+  }
+}
+
+async function waitForDevToolsPort(stderr: ReadableStream<Uint8Array>, timeoutMs: number): Promise<number> {
+  const reader = stderr.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const deadline = Date.now() + timeoutMs;
+  try {
+    while (Date.now() < deadline) {
+      const remaining = Math.max(100, deadline - Date.now());
+      const chunk = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((r) => setTimeout(() => r({ done: true, value: undefined }), remaining)),
+      ]);
+      if (chunk.value) {
+        buf += decoder.decode(chunk.value, { stream: true });
+        const m = buf.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//);
+        if (m) return Number(m[1]);
+      }
+      if (chunk.done) break;
+    }
+  } finally {
+    try { reader.releaseLock(); } catch {}
+  }
+  throw new Error(`Headless browser did not expose DevTools port (${buf.trim().slice(0, 160)})`);
+}
+
+async function runHeadlessLiveCheck(): Promise<{
+  ok: boolean;
+  reason?: string;
+  pages?: PageMeasure[];
+  chartResults?: any[];
+  missingImages?: Array<{ pageLabel: string; src: string }>;
+  fontIssues?: any[];
+  shotError?: string | null;
+  shotCount?: number;
+}> {
+  const chromeBin = findChromeBinary();
+  if (!chromeBin) {
+    return { ok: false, reason: "No Chrome/Chromium binary found (set READOUT_CHROME if installed in a custom path)" };
+  }
+  const needsPlotly = compiled.charts.some((c) => !c.spec.option);
+  const needsECharts = compiled.charts.some((c) => !!c.spec.option);
+  const plotlyFile = needsPlotly ? resolveEnginePath("plotly.min.js", vaultRoot) : null;
+  const echartsFile = needsECharts ? resolveEnginePath("echarts.min.js", vaultRoot) : null;
+  if (needsPlotly && !plotlyFile) return { ok: false, reason: "Bundled plotly.min.js not found" };
+  if (needsECharts && !echartsFile) return { ok: false, reason: "Bundled echarts.min.js not found" };
+
+  const { pagesHtml, missingImages } = resolvePagesForBrowser();
+  const workDir = mkdtempSync(join(tmpdir(), "readout-doctor-"));
+  const profileDir = join(workDir, "chrome-profile");
+  const probeHtmlPath = join(workDir, "probe.html");
+  writeFileSync(probeHtmlPath, buildProbeHtml(pagesHtml, plotlyFile, echartsFile), "utf8");
+
+  const proc = Bun.spawn(
+    [
+      chromeBin,
+      "--headless=new",
+      "--disable-gpu",
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--disable-background-networking",
+      "--disable-sync",
+      "--window-size=1280,720",
+      "--allow-file-access-from-files",
+      `--user-data-dir=${profileDir}`,
+      "--remote-debugging-port=0",
+      "about:blank",
+    ],
+    { stdout: "ignore", stderr: "pipe" }
+  );
+
+  let cdp: CdpClient | null = null;
+  try {
+    const port = await waitForDevToolsPort(proc.stderr as ReadableStream<Uint8Array>, 15000);
+    let pageWsUrl: string | null = null;
+    for (let i = 0; i < 30; i++) {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/json/list`);
+        if (res.ok) {
+          const targets = (await res.json()) as any[];
+          const pageTarget = targets.find((t) => t.type === "page" && t.webSocketDebuggerUrl);
+          if (pageTarget) {
+            pageWsUrl = pageTarget.webSocketDebuggerUrl;
+            break;
+          }
+        }
+      } catch {
+        // retry
+      }
+      await Bun.sleep(100);
+    }
+    if (!pageWsUrl) return { ok: false, reason: "Headless browser page target did not appear" };
+
+    cdp = await CdpClient.connect(pageWsUrl);
+    await cdp.send("Page.enable");
+    await cdp.send("Runtime.enable");
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: 1280,
+      height: 720,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await cdp.send("Page.navigate", { url: pathToFileURL(probeHtmlPath).href });
+
+    const timeoutMs = screenshotsDir ? 120000 : 45000;
+    const deadline = Date.now() + timeoutMs;
+    let report: any = null;
+    while (Date.now() < deadline) {
+      const ev = await cdp.send("Runtime.evaluate", {
+        expression: "window.__doctorReady ? JSON.stringify(window.__doctorResult) : null",
+        returnByValue: true,
+      });
+      const val = ev?.result?.value;
+      if (typeof val === "string") {
+        report = JSON.parse(val);
+        break;
+      }
+      await Bun.sleep(100);
+    }
+    if (!report) return { ok: false, reason: "Headless browser layout check timed out" };
+    if (!report.ok) return { ok: false, reason: report.reason || "Headless browser probe failed" };
+
+    let shotError: string | null = null;
+    let captured = 0;
+    if (screenshotsDir) {
+      try {
+        mkdirSync(screenshotsDir, { recursive: true });
+        const total = Number(report.totalPages || 0);
+        for (let i = 0; i < total; i++) {
+          await cdp.send("Runtime.evaluate", { expression: `window.__showPage(${i})`, returnByValue: true });
+          await Bun.sleep(180);
+          const shot = await cdp.send("Page.captureScreenshot", {
+            format: "png",
+            clip: { x: 0, y: 0, width: 1280, height: 720, scale: 1 },
+          });
+          writeFileSync(join(screenshotsDir, `P${String(i + 1).padStart(2, "0")}.png`), Buffer.from(shot.data, "base64"));
+          captured++;
+        }
+      } catch (e: any) {
+        shotError = String(e?.message || e);
+      }
+    }
+
+    return {
+      ok: true,
+      pages: report.pages || [],
+      chartResults: report.chartResults || [],
+      missingImages,
+      fontIssues: report.fontIssues || [],
+      shotError,
+      shotCount: captured,
+    };
+  } catch (e: any) {
+    return { ok: false, reason: String(e?.message || e) };
+  } finally {
+    if (cdp) cdp.close();
+    try { proc.kill(); } catch {}
+    try { await proc.exited; } catch {}
+    try { rmSync(workDir, { recursive: true, force: true }); } catch {}
+  }
 }
 
 function chartDiagnostics(c: any): Diagnostic[] {
@@ -514,82 +717,41 @@ function chartDiagnostics(c: any): Diagnostic[] {
 }
 
 if (!staticOnly) {
-  if (!obsidianRunning()) {
-    live = { state: "failed", reason: "Obsidian is not running" };
-  } else if (!vaultName) {
-    live = { state: "failed", reason: "file is not inside an Obsidian vault; pass --vault <name>" };
+  const report = await runHeadlessLiveCheck();
+  if (!report.ok) {
+    live = { state: "failed", reason: report.reason };
   } else {
-    let payloadPath: string | null = null;
-    try {
-      payloadPath = writeProbePayload();
-      const timeoutSec = screenshotsDir ? 120 : 45;
-      const rawOut = execFileSync("obsidian-safe", ["eval", `vault=${vaultName}`, `code=${buildEvalScript(payloadPath)}`], {
-        encoding: "utf8",
-        timeout: (timeoutSec + 15) * 1000,
-        env: { ...process.env, OBSIDIAN_SAFE_TIMEOUT: String(timeoutSec) },
-        maxBuffer: 32 * 1024 * 1024,
-      }).trim();
-      const jsonStart = rawOut.indexOf("{");
-      if (jsonStart < 0) throw new Error(`unexpected eval output: ${rawOut.slice(0, 200)}`);
-      const report = JSON.parse(rawOut.slice(jsonStart));
-      if (!report.ok) {
-        live = { state: "failed", reason: report.reason };
-      } else {
-        live = { state: "passed" };
-        pluginBuild = report.pluginBuild;
-        livePages = report.pages || [];
-        shotCount = report.shotCount || 0;
-        diagnostics.push(...overflowDiagnostics(livePages));
-        for (const c of report.chartResults || []) diagnostics.push(...chartDiagnostics(c));
-        for (const mi of report.missingImages || []) {
-          diagnostics.push({
-            severity: "ERROR",
-            code: "MISSING_IMAGE",
-            location: mi.pageLabel || "Page",
-            message: `Image "${mi.src}" was not found in the vault.`,
-            fix: "Check the vault-relative path or attachment filename in `block:image`.",
-          });
-        }
-        for (const fi of report.fontIssues || []) {
-          diagnostics.push({
-            severity: "ERROR",
-            code: "FONT_TOO_SMALL",
-            location: fi.pageLabel || "Page",
-            message: `Rendered text "${fi.sample}" fell to ${fi.fontSize}px (below 9.5px legibility floor).`,
-            fix: "Use a layout with a wider slot or check custom theme overrides.",
-          });
-        }
-        if (screenshotsDir && report.shotError) {
-          diagnostics.push({
-            severity: "ERROR",
-            code: "SCREENSHOT_FAILED",
-            location: "Doctor",
-            message: report.shotError,
-            fix: "Rerun without --screenshots, or check the Obsidian developer console.",
-          });
-        }
-        if (BUILD_ID !== "dev" && pluginBuild && pluginBuild !== BUILD_ID) {
-          diagnostics.push({
-            severity: "WARN",
-            code: "BUILD_MISMATCH",
-            location: "Doctor",
-            message: `Doctor ${BUILD_ID} differs from the installed plugin ${pluginBuild}; results may not match what Obsidian shows.`,
-            fix: "Redeploy readout so the plugin and the skill come from the same commit.",
-          });
-        }
-      }
-    } catch (e: any) {
-      const status = e?.status;
-      const detail = String(e?.stderr || e?.message || e).trim().split("\n")[0];
-      live = { state: "failed", reason: status === 124 ? "obsidian-safe eval timed out" : `eval failed: ${detail}` };
-    } finally {
-      if (payloadPath) {
-        try {
-          unlinkSync(payloadPath);
-        } catch {
-          // ignore
-        }
-      }
+    live = { state: "passed" };
+    livePages = report.pages || [];
+    shotCount = report.shotCount || 0;
+    diagnostics.push(...overflowDiagnostics(livePages));
+    for (const c of report.chartResults || []) diagnostics.push(...chartDiagnostics(c));
+    for (const mi of report.missingImages || []) {
+      diagnostics.push({
+        severity: "ERROR",
+        code: "MISSING_IMAGE",
+        location: mi.pageLabel || "Page",
+        message: `Image "${mi.src}" was not found.`,
+        fix: "Check the image path or attachment filename in `block:image`.",
+      });
+    }
+    for (const fi of report.fontIssues || []) {
+      diagnostics.push({
+        severity: "ERROR",
+        code: "FONT_TOO_SMALL",
+        location: fi.pageLabel || "Page",
+        message: `Rendered text "${fi.sample}" fell to ${fi.fontSize}px (below 9.5px legibility floor).`,
+        fix: "Use a layout with a wider slot or check custom theme overrides.",
+      });
+    }
+    if (screenshotsDir && report.shotError) {
+      diagnostics.push({
+        severity: "ERROR",
+        code: "SCREENSHOT_FAILED",
+        location: "Doctor",
+        message: report.shotError,
+        fix: "Rerun without --screenshots, or verify the headless Chrome binary.",
+      });
     }
   }
   if (live.state === "failed") {
@@ -598,7 +760,7 @@ if (!staticOnly) {
       code: "LIVE_DOM_UNAVAILABLE",
       location: "Doctor",
       message: `Live layout check did not run: ${live.reason}.`,
-      fix: "Open Obsidian with the readout plugin enabled and rerun, or pass --static-only to accept a static-only check explicitly.",
+      fix: "Ensure Chrome/Chromium is available (or set READOUT_CHROME), or pass --static-only to accept a static-only check explicitly.",
     });
   }
 }

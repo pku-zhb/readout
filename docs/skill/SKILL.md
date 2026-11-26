@@ -22,7 +22,7 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 
 - The Doctor checks render integrity only (DSL syntax, live layout overflow after auto-fit, chart label/legend collisions, missing vault images, minimum legibility).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
-- Live layout checks require Obsidian running with the `readout` plugin enabled (`--static-only` skips the live check explicitly).
+- Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts/Plotly (`--static-only` skips the live check explicitly).
 - Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + pinned chart CDN by default; add `--with-toolbar` to keep the toolbar/outline).
 
 ## Chart engines
