@@ -127,7 +127,7 @@ Layout, auto-fit, and rendering:
 | Code | Severity | Where | Meaning |
 | :--- | :--- | :--- | :--- |
 | `PAGE_AUTO_SHRUNK` | INFO | view + Doctor | Page typography was automatically stepped down to fit 720px |
-| `PAGE_CONTINUED` | INFO | view + Doctor | Overflowing rows/items were split onto continuation page(s) |
+| `PAGE_CONTINUED` | ERROR | view + Doctor | Single page overflowed and was auto-split onto continuation page(s) (must be manually split or tightened) |
 | `PAGE_OVERFLOW_Y` | ERROR | view + Doctor | Content still exceeds 720px height after auto-fit and continuation |
 | `PAGE_OVERFLOW_X` | ERROR | view + Doctor | Content exceeds 1280px width |
 | `MISSING_IMAGE` | ERROR | view + Doctor | Vault image referenced by `block:image` was not found |

@@ -246,17 +246,17 @@ export function measurePages(root: ParentNode): PageMeasure[] {
   return out;
 }
 
-/** Convert page measurements into overflow diagnostics (INFO for auto-fit/continuation, ERROR only if still overflowing). */
+/** Convert page measurements into overflow diagnostics (ERROR on auto-continuation split or remaining overflow, INFO for mild typography step-down). */
 export function overflowDiagnostics(measures: PageMeasure[]): Diagnostic[] {
   const diags: Diagnostic[] = [];
   for (const m of measures) {
     if (m.continuations && m.continuations > 0) {
       diags.push({
-        severity: "INFO",
+        severity: "ERROR",
         code: "PAGE_CONTINUED",
         location: m.label,
-        message: `Page automatically continued onto ${m.continuations + 1} pages to preserve legibility.`,
-        fix: "No action required; optionally split manually or choose a layout with a wider slot.",
+        message: `Single page overflowed and was auto-split into ${m.continuations + 1} continuation pages (1/${m.continuations + 1}..${m.continuations + 1}/${m.continuations + 1}).`,
+        fix: "Split this page manually into separate logical pages, tighten copy/table rows, or reduce chart/image height so each page fits cleanly on one 1280×720 canvas.",
       });
     } else if (m.fitStep && m.fitStep > 0 && m.heightPx <= PAGE_HEIGHT_PX + OVERFLOW_TOLERANCE_PX) {
       diags.push({

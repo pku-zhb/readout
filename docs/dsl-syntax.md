@@ -70,14 +70,14 @@ A line containing only `+++` (outside fenced blocks) starts the next slot. Slots
 
 ### 3.4 Default Layout
 
-When `@layout` is omitted: a page containing `block:cover` uses `cover`; a page containing `block:section` uses `section`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `pillars-3`, 4 → `bento-2x2`, more → `single`.
+When `@layout` is omitted: a page containing `block:cover` uses `cover`; a page containing `block:section` uses `section`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `asym-flow`, 4 → `bento-2x2`, more → `single`. (`pillars-3` is kept for backwards compatibility but not recommended due to poor vertical space efficiency.)
 
 ### 3.5 Auto-Fit and Continuation Pages
 
 If a content page exceeds 720px vertically after charts render, the renderer runs two automatic passes:
 
 1. **Typography shrink**: steps body/table sizes down in two discrete steps (floor: 12.5px body, 11.5px table), emitting an `INFO` diagnostic (`PAGE_AUTO_SHRUNK`).
-2. **Continuation split**: if the page still overflows at the floor, trailing rows or items from splittable containers (tables with `thead` repeated, `block:analysis`, `block:qa`, `block:kv`, multi-paragraph Markdown) move onto full-width continuation pages repeating header and footer, labeled `P<n> (1/k)`, `P<n> (2/k)`, emitting an `INFO` diagnostic (`PAGE_CONTINUED`).
+2. **Continuation split (Doctor ERROR)**: if the page still overflows at the floor, trailing rows or items from splittable containers (tables with `thead` repeated, `block:analysis`, `block:qa`, `block:kv`, multi-paragraph Markdown) move onto full-width continuation pages repeating header and footer, labeled `P<n> (1/k)`, `P<n> (2/k)`, emitting an `ERROR` diagnostic (`PAGE_CONTINUED`) so Doctor blocks delivery until the page is manually split or tightened.
 
 `PAGE_OVERFLOW_Y` is reported as an `ERROR` only when content still exceeds 720px after auto-fit and continuation splitting (for example, an indivisible oversized chart or image).
 

@@ -20,11 +20,12 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 "$HOME/Harbor Drive/07 Codex/skills/readout/scripts/doctor" "<ABSOLUTE_READOUT_PATH>"
 ```
 
-- The Doctor checks render integrity only (DSL syntax, live layout overflow after auto-fit, chart label/legend collisions, missing vault images, minimum legibility).
+- The Doctor checks render integrity only (DSL syntax, live layout overflow/auto-continuation splits as `ERROR`, chart label/legend collisions, missing vault images, minimum legibility).
+- Avoid `pillars-3` (poor vertical space efficiency; prefer `asym-flow`, `hero-top`, or `split-56-44`).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
 - Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts/Plotly (`--static-only` skips the live check explicitly).
 - Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + pinned chart CDN by default; add `--with-toolbar` to keep the toolbar/outline).
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs by default; use `--inline` only when a standalone offline file is explicitly needed.

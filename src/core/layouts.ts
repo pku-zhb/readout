@@ -115,7 +115,7 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
     id: "pillars-3",
     name: "Three Columns",
-    description: "Three equal columns (381px each).",
+    description: "Three equal columns (381px each). [Not recommended — poor vertical space efficiency; prefer asym-flow, hero-top, or split-56-44.]",
     slots: 3,
     cssClass: "ro-layout-pillars-3",
     slotDims: [
@@ -169,7 +169,7 @@ export function inferDefaultLayout(
   if (isFirstPage && slotCount === 1) return "single";
   if (slotCount === 1) return "single";
   if (slotCount === 2) return "split-56-44";
-  if (slotCount === 3) return "pillars-3";
+  if (slotCount === 3) return "asym-flow";
   if (slotCount === 4) return "bento-2x2";
   return "single";
 }
