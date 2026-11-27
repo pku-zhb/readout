@@ -593,4 +593,65 @@ items:
     const chartSection = ref.slice(ref.indexOf("## Charts"));
     expect(chartSection).not.toContain("`unit` *(deprecated)*");
   });
+
+  test("doctor --export-html inlines chart engines by default, supports --cdn, and preserves data-ro-src when inlining images", () => {
+    const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+    const { tmpdir } = require("node:os");
+    const dir = mkdtempSync(join(tmpdir(), "readout-export-test-"));
+    try {
+      const pngBytes = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        "base64"
+      );
+      writeFileSync(join(dir, "tiny.png"), pngBytes);
+      const mdPath = join(dir, "sample.md");
+      writeFileSync(
+        mdPath,
+        `---
+readout: true
+chartEngine: echarts
+---
+
+@layout: split-50-50
+
+## Export Verification
+
+\`\`\`chart:bar
+title: Revenue
+x: [25A, 26E]
+series:
+  - { name: Total, y: [10, 14] }
+\`\`\`
+
++++
+
+\`\`\`block:image
+title: Tiny
+src: tiny.png
+\`\`\`
+`,
+        "utf8"
+      );
+
+      const defaultOut = join(dir, "default.html");
+      const r1 = Bun.spawnSync(["bun", "cli/doctor.ts", mdPath, "--export-html", defaultOut], {
+        cwd: process.cwd(),
+      });
+      expect(r1.exitCode).toBe(0);
+      const htmlDefault = readFileSync(defaultOut, "utf8");
+      expect(htmlDefault).not.toContain("cdn.jsdelivr.net");
+      expect(htmlDefault).toContain('<img src="data:image/png;base64,');
+      expect(htmlDefault).toContain('data-ro-src="tiny.png"');
+
+      const cdnOut = join(dir, "cdn.html");
+      const r2 = Bun.spawnSync(["bun", "cli/doctor.ts", mdPath, "--export-html", cdnOut, "--cdn"], {
+        cwd: process.cwd(),
+      });
+      expect(r2.exitCode).toBe(0);
+      const htmlCdn = readFileSync(cdnOut, "utf8");
+      expect(htmlCdn).toContain("cdn.jsdelivr.net/npm/echarts@");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

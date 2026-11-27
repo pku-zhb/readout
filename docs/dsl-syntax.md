@@ -146,4 +146,4 @@ Not supported: nested lists, inline Markdown images (use `block:image`), Markdow
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default (offline-safe and independent of external CDNs); pass `--cdn` to use pinned jsDelivr URLs instead.

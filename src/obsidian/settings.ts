@@ -13,7 +13,7 @@ export interface ReadoutSettings {
 
 export const DEFAULT_SETTINGS: ReadoutSettings = {
   exportFolder: "export",
-  embedPlotlyInExport: false,
+  embedPlotlyInExport: true,
   customThemesFolder: CUSTOM_THEMES_DIR,
 };
 
@@ -50,7 +50,7 @@ export class ReadoutSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("导出 HTML 内嵌图表引擎")
-      .setDesc("开：把本文使用的图表引擎打包进 HTML，离线可看图表。关（默认）：引用同版本 CDN，文件小，但打开时需要联网。「导出 PDF」始终内嵌，不受此项影响。")
+      .setDesc("开（默认）：把本文使用的图表引擎打包进 HTML，离线和无代理环境可看图表。关：引用同版本 CDN，文件小，但打开时需要联网且可访问 jsDelivr。「导出 PDF」始终内嵌，不受此项影响。")
       .addToggle((toggle) =>
         toggle.setValue(this.plugin.settings.embedPlotlyInExport).onChange(async (value) => {
           this.plugin.settings.embedPlotlyInExport = value;

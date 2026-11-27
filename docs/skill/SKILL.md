@@ -25,8 +25,8 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 - Avoid `pillars-3` (poor vertical space efficiency; prefer `asym-flow`, `hero-top`, or `split-56-44`).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
 - Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts/Plotly (`--static-only` skips the live check explicitly).
-- Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + pinned chart CDN by default; add `--with-toolbar` to keep the toolbar/outline).
+- Headless HTML export (e.g. for Raft Artifacts): pass `--export-html <out.html>` (chromeless + natural scroll + inlined chart engines by default; add `--cdn` to load from jsDelivr instead, or `--with-toolbar` to keep the toolbar/outline).
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs by default; use `--inline` only when a standalone offline file is explicitly needed.
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default (so offline and China-network/mobile clients work without external CDNs); pass `--cdn` only if a smaller CDN-backed file is explicitly wanted.

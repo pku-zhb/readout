@@ -52,7 +52,7 @@ Settings → Community plugins → Readout:
 | Setting | Default | Meaning |
 | :--- | :--- | :--- |
 | HTML 导出文件夹 | `export` | Vault-relative folder for HTML/PDF exports (created if missing; empty = vault root) |
-| 导出 HTML 内嵌 Plotly | off | On: inline bundled Plotly (~4.6 MB, offline). Off: CDN script tag at the pinned version |
+| 导出 HTML 内嵌图表引擎 | on | On (default): inline used chart engines into HTML (offline & no-CDN). Off: CDN script tag at the pinned version |
 | 自定义主题目录 | `05 Obsidian/readout/themes` | Vault-relative folder where custom `<id>.json` theme files are loaded by both plugin and Doctor |
 
 Settings are stored per vault in `.obsidian/plugins/readout/data.json`; deploys never overwrite them.
@@ -88,7 +88,8 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--screenshots <dir>` | Render `P01.png`, `P02.png`, … (1280×720) to `<dir>` |
 | `--vault <name>` | Vault name for the live check (default: folder containing `.obsidian` above the file) |
 | `--json` | Machine-readable JSON output |
-| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, CDN Plotly; for Raft Artifacts/embeds) and exit |
+| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, inlined chart engines by default; for Raft Artifacts/embeds) and exit |
+| `--cdn` | Load chart engines from pinned jsDelivr CDN instead of inlining when using `--export-html` |
 | `--with-toolbar` | Keep the interactive toolbar and outline sidebar when using `--export-html` |
 | `--storyline` | Print page-by-page layout and titles, then exit |
 | `--reference` | Print the generated component reference |
@@ -160,4 +161,4 @@ Doctor environment:
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports load only the engines used, from pinned jsDelivr URLs; use `--inline` for fully offline viewing and isolated Raft cover checks.
+Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default; pass `--cdn` to load from pinned jsDelivr URLs instead.

@@ -33,8 +33,9 @@ Options:
   --screenshots <dir>  Also export 1280x720 PNGs of every rendered page to <dir>
   --vault <name>       Optional vault root hint (kept for compatibility)
   --json               Machine-readable output
-  --inline             Inline the required chart engines in exported HTML for offline use
-  --export-html <file> Export standalone HTML headlessly (chromeless + pinned chart CDN by default) and exit
+  --inline             Inline the required chart engines in exported HTML (default; kept for compatibility)
+  --cdn                Load chart engines from pinned jsDelivr CDN instead of inlining in exported HTML
+  --export-html <file> Export standalone HTML headlessly (chromeless + inlined chart engines by default) and exit
   --with-toolbar       Keep the interactive toolbar and outline sidebar when using --export-html
   --storyline          Print page-by-page outline (layout and titles) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
@@ -219,8 +220,8 @@ function inlineLocalImages(comp: CompiledReadout, mdPath: string, vRoot: string 
         }
       }
       if (!dataUrl) continue;
-      const updated = m[0].includes("src=")
-        ? m[0].replace(/\bsrc="[^"]*"/, `src="${dataUrl}"`)
+      const updated = /\ssrc="/.test(m[0])
+        ? m[0].replace(/\ssrc="[^"]*"/, ` src="${dataUrl}"`)
         : m[0].replace(/<img\b/, `<img src="${dataUrl}"`);
       out = out.replace(m[0], updated);
     }
@@ -244,10 +245,13 @@ if (exportHtmlPath) {
     if (!file) throw new Error("Offline export needs the installed Readout engine " + name);
     return readFileSync(file, "utf8");
   }
-  const embed = args.includes("--inline") ? {
-    inline: withImgs.charts.some(c => !c.spec.option) ? engineFile("plotly.min.js") : "",
-    echarts: withImgs.charts.some(c => c.spec.option) ? engineFile("echarts.min.js") : "",
-  } : { cdn: true as const };
+  const useCdn = args.includes("--cdn") && !args.includes("--inline");
+  const embed = useCdn
+    ? { cdn: true as const }
+    : {
+        inline: withImgs.charts.some((c) => !c.spec.option) ? engineFile("plotly.min.js") : "",
+        echarts: withImgs.charts.some((c) => c.spec.option) ? engineFile("echarts.min.js") : "",
+      };
   const html = buildStandaloneHtml(title, withImgs, stylesCss, embed, { chromeless: !withToolbar });
   mkdirSync(dirname(exportHtmlPath), { recursive: true });
   writeFileSync(exportHtmlPath, html, "utf8");
@@ -292,8 +296,8 @@ function resolvePagesForBrowser(): { pagesHtml: string[]; missingImages: Array<{
         missingImages.push({ pageLabel, src: rawSrc });
       } else {
         const fileUrl = pathToFileURL(found).href;
-        const updated = m[0].includes("src=")
-          ? m[0].replace(/\bsrc="[^"]*"/, `src="${fileUrl}"`)
+        const updated = /\ssrc="/.test(m[0])
+          ? m[0].replace(/\ssrc="[^"]*"/, ` src="${fileUrl}"`)
           : m[0].replace(/<img\b/, `<img src="${fileUrl}"`);
         out = out.replace(m[0], updated);
       }
