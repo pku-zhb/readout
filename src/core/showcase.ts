@@ -127,7 +127,6 @@ points:
 
   // P3: text-2col + Markdown typography + inline syntax + block:analysis
   pages.push(`@layout: text-2col
-@tracker: 01 · 文字排版
 
 ## 正文排版、行内语法与 block:analysis 样式对照
 
@@ -160,7 +159,6 @@ items:
 
   // P4: split-56-44 + block:qa + block:callout tones
   pages.push(`@layout: split-56-44
-@tracker: 02 · 问答与提示框
 
 ## block:qa 问答摘录与 block:callout 四种语义边框
 
@@ -207,7 +205,6 @@ body: 适合放证伪条件、估值下行假设或审计异常提示。
 
   // P5: single + Full GFM Table showcase
   pages.push(`@layout: single
-@tracker: 03 · 表格系统
 @source: 样式样例 · 表格修饰符
 
 ## 机构级表格：分组表头、列宽换行、行状态色与脚注
@@ -225,7 +222,6 @@ body: 适合放证伪条件、估值下行假设或审计异常提示。
 
   // P6: asym-flow + block:kpis + block:kv + block:flow
   pages.push(`@layout: asym-flow
-@tracker: 04 · 指标与传导链
 
 ## 先名后值指标卡（kpis）、参数账本（kv）与传导公式（flow）
 
@@ -272,7 +268,6 @@ steps:
 
   // P7: pillars-3 + block:pillar (all 3 variants)
   pages.push(`@layout: pillars-3
-@tracker: 05 · 三栏卡片
 
 ## block:pillar 支持纯论述、指标+正文、指标+账本三种形态
 
@@ -313,7 +308,6 @@ rows:
 
   // P8: pillars-4
   pages.push(`@layout: pillars-4
-@tracker: 06 · 四窄栏版式
 
 ## @layout: pillars-4 四列窄栏与顶部四色细线对照
 
@@ -373,7 +367,6 @@ rows:
 
   // P9: bento-2x2 + barlist + catbar + matrix + vs
   pages.push(`@layout: bento-2x2
-@tracker: 07 · 四宫格与对比块
 
 ## 四宫格（bento-2x2）：barlist、catbar、matrix 与 vs
 
@@ -420,7 +413,6 @@ rows:
 
   // P10: top-bottom + block:image + block:signposts
   pages.push(`@layout: top-bottom
-@tracker: 08 · 上下通栏
 
 ## block:image（架构图容器）与 block:signposts（里程碑跟踪条）
 
@@ -456,7 +448,6 @@ items:
 
   // P11: split-50-50 + waterfall + dual-axis
   pages.push(`@layout: split-50-50
-@tracker: 09 · 原生图表 (1/3)
 
 ## chart:waterfall（瀑布桥）与 chart:dual-axis（上下分层双轴图）
 
@@ -491,7 +482,6 @@ notes:
 
   // P12: split-60-40 + stacked-combo + hbar
   pages.push(`@layout: split-60-40
-@tracker: 10 · 原生图表 (2/3)
 
 ## chart:stacked-combo（堆叠+折线）与 chart:hbar（横向排行图）
 
@@ -528,7 +518,6 @@ items:
 
   // P13: split-40-60 + bar + line
   pages.push(`@layout: split-40-60
-@tracker: 11 · 原生图表 (3/3)
 
 ## chart:bar（分组柱图）与 chart:line（多序列折线图）
 
@@ -560,7 +549,6 @@ notes:
 
   // P14: split-50-50 + football-field + scenario-fan
   pages.push(`@layout: split-50-50
-@tracker: 12 · 估值与情景图
 
 ## chart:football-field（估值区间）与 chart:scenario-fan（情景扇形）
 
@@ -597,7 +585,6 @@ bearName: 悲观
 
   // P15: split-50-50 + scatter + heatmap
   pages.push(`@layout: split-50-50
-@tracker: 13 · 散点与热力图
 
 ## chart:scatter（OLS 拟合散点）与 chart:heatmap（敏感性热力图）
 
@@ -638,7 +625,6 @@ valFmt: "\${:.0f}"
   ].join("\n");
 
   pages.push(`@layout: split-56-44
-@tracker: 14 · 扩展与注册表
 @source: 自动读取 ThemeRegistry / LayoutRegistry / BlockRegistry / ChartRegistry
 
 ## chart:plotly（原生透传）与当前注册表实时清单
@@ -671,7 +657,6 @@ ${inventoryRows}
 
   for (const b of extraBlocks) {
     pages.push(`@layout: single
-@tracker: 自动扩展组件
 
 ## 扩展块组件：block:${b.id}
 
@@ -682,7 +667,6 @@ ${b.example.trim()}
 
   for (const c of extraCharts) {
     pages.push(`@layout: single
-@tracker: 自动扩展图表
 
 ## 扩展图表：chart:${c.id}
 
@@ -694,7 +678,6 @@ ${c.example.trim()}
   for (const l of extraLayouts) {
     const slotContent = Array.from({ length: Math.max(1, l.slots) }, (_, idx) => `### Slot ${idx + 1}\n\n版式 \`${l.id}\` 第 ${idx + 1} 槽位占位预览。`).join("\n\n+++\n\n");
     pages.push(`@layout: ${l.id}
-@tracker: 自动扩展版式
 
 ## 扩展版式：${l.id}（${l.slots} 槽位）
 

@@ -6,7 +6,7 @@ Complete syntax specification for Readout notes. Only the forms documented here 
 
 ## 1. Canvas
 
-Every page is a fixed 1280×720 canvas. A content page renders, top to bottom: an optional header (title and optional short section tracker), the layout workspace with its slots, page number, and an optional footer when attribution is needed. Chromeless layouts (`cover`, `section`) omit the header and footer.
+Every page is a fixed 1280×720 canvas. A content page renders, top to bottom: an optional header (title only), the layout workspace with its slots, page number, and an optional footer when attribution is needed. Chromeless layouts (`cover`, `section`) omit the header and footer.
 
 ## 2. File Structure
 
@@ -47,14 +47,13 @@ A directive is a whole line `@name: value` outside fenced blocks, placed before 
 | Directive | Effect |
 | :--- | :--- |
 | `@layout: <id>` | Page layout (Part 2). Optional; see 3.4 for default |
-| `@tracker: <label>` | Optional short section label above the title (omit when unneeded) |
 | `@source: <text>` | Optional footer text rendered literally; omit by default unless attribution is necessary. Optional `\| <right>` places a short note before the page number |
 
-**Deprecated / legacy directives** (still parsed and rendered for backwards compatibility; omit in new Readouts):
+**Deprecated / legacy directives** (still parsed and rendered for backwards compatibility; **do not use** in new Readouts):
 
 | Directive | Legacy behavior |
 | :--- | :--- |
-| `@tracker: <left> \| <right>` | Right-aligned sub-label on the tracker line |
+| `@tracker: <label>` / `<left> \| <right>` | Running header / section eyebrow above the title |
 | `@subtitle: <text>` | Secondary line directly below the title |
 | `@takeaway[<tone>\|<tag>]: <text>` | Bottom callout strip above the footer (`tone`: `neutral`, `em`, `pos`, `neg`, `warn`; `@sowhat` is an alias) |
 
