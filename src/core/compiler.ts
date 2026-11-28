@@ -5,6 +5,10 @@ import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./r
 import { LIGHT_THEME, themeToCssVars } from "./themes";
 import type { CompiledPlotlySpec, Diagnostic, PageAST, ReadoutAST, RenderContext, SlotItem, ThemeSpec } from "./types";
 
+function sanitizeId(raw: string): string {
+  return raw.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
 function shortHash(input: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < input.length; i++) {
@@ -201,7 +205,8 @@ function compilePage(
 ): string {
   const layout = LayoutRegistry.get(page.layoutId) || LayoutRegistry.get("single")!;
   const hasTakeaway = Boolean(page.takeaway);
-  const pageId = uniqueId(`ro-p-${shortHash(pageAnchorSeed(page))}`, usedIds);
+  const explicitPageId = page.pageId ? sanitizeId(page.pageId) : "";
+  const pageId = uniqueId(explicitPageId ? `ro-p-${explicitPageId}` : `ro-p-${shortHash(pageAnchorSeed(page))}`, usedIds);
 
   const slotHtmls = page.slots.slice(0, layout.slots).map((slotItems, sIdx) => {
     const slotDim = layout.slotDims[sIdx] || layout.slotDims[0];
@@ -234,8 +239,9 @@ function compilePage(
         if (!bSpec) {
           return `<div class="ro-err">Unknown block:${escapeHtml(item.blockType)}</div>`;
         }
+        const explicitBlkId = typeof item.parsed?.id === "string" ? sanitizeId(item.parsed.id) : "";
         const blkSeed = `${item.blockType}:${item.parsed?.title || item.parsed?.tag || ""}`;
-        const blkId = uniqueId(`${pageId}-b-${shortHash(blkSeed)}`, usedIds);
+        const blkId = uniqueId(explicitBlkId ? `ro-b-${explicitBlkId}` : `${pageId}-b-${shortHash(blkSeed)}`, usedIds);
         return attachRootId(bSpec.renderHtml(item.parsed, ctx), blkId);
       }
       if (item.kind === "chart") {
@@ -254,8 +260,9 @@ function compilePage(
           compiled.layout = {};
           compiled.config = {};
         }
+        const explicitChartId = typeof item.parsed?.id === "string" ? sanitizeId(item.parsed.id) : "";
         const chartSeed = `${item.chartType}:${compiled.title || item.parsed?.title || `${sIdx}-${itemIdx}`}`;
-        const domId = uniqueId(`${pageId}-c-${shortHash(chartSeed)}`, usedIds);
+        const domId = uniqueId(explicitChartId ? `ro-c-${explicitChartId}` : `${pageId}-c-${shortHash(chartSeed)}`, usedIds);
         charts.push({
           domId,
           pageLabel: page.label,

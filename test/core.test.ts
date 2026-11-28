@@ -670,8 +670,9 @@ body: Hyperscalers lead spending.
 
 \`\`\`chart:bar
 title: Revenue Mix
-categories: [A, B]
-values: [10, 20]
+x: [A, B]
+series:
+  - { name: Rev, values: [10, 20] }
 \`\`\`
 `;
     const v1 = compileReadout(parseReadout(`---\nreadout: true\n---\n\n${basePage}`));
@@ -679,5 +680,71 @@ values: [10, 20]
     const extractIds = (html: string) => Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]);
     expect(extractIds(v2.pagesHtml[1])).toEqual(extractIds(v1.pagesHtml[0]));
     expect(v2.charts[0].domId).toBe(v1.charts[0].domId);
+  });
+
+  test("preserves explicit @id and block/chart id across title renames and page shifts with zero diagnostics", () => {
+    const v1 = compileReadout(parseReadout(`---
+readout: true
+---
+
+@id: capex-demand
+@layout: split-50-50
+## Original Page Title
+
+\`\`\`block:callout
+id: key-driver
+title: Original Callout
+body: Body v1.
+\`\`\`
+
++++
+
+\`\`\`chart:bar
+id: rev-mix
+title: Original Chart
+x: [A, B]
+series:
+  - { name: Rev, values: [10, 20] }
+\`\`\`
+`));
+    const v2 = compileReadout(parseReadout(`---
+readout: true
+---
+
+@id: intro-bg
+## Inserted Background
+
+Intro.
+
+---
+
+@id: capex-demand
+@layout: split-50-50
+## Completely Renamed Page Title
+
+\`\`\`block:callout
+id: key-driver
+title: Renamed Callout
+body: Body v2.
+\`\`\`
+
++++
+
+\`\`\`chart:bar
+id: rev-mix
+title: Renamed Chart
+x: [A, B]
+series:
+  - { name: Rev, values: [30, 40] }
+\`\`\`
+`));
+    expect(v1.diagnostics.filter((d) => d.severity === "ERROR")).toEqual([]);
+    expect(v2.diagnostics.filter((d) => d.severity === "ERROR")).toEqual([]);
+    expect(v1.pagesHtml[0]).toContain('id="ro-p-capex-demand"');
+    expect(v2.pagesHtml[1]).toContain('id="ro-p-capex-demand"');
+    expect(v1.pagesHtml[0]).toContain('id="ro-b-key-driver"');
+    expect(v2.pagesHtml[1]).toContain('id="ro-b-key-driver"');
+    expect(v1.charts[0].domId).toBe("ro-c-rev-mix");
+    expect(v2.charts[0].domId).toBe("ro-c-rev-mix");
   });
 });

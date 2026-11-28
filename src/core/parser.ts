@@ -171,6 +171,7 @@ export function parseReadout(rawMarkdown: string): ReadoutAST {
 
 function parsePage(pageText: string, index: number, startLine: number): PageAST {
   const lines = pageText.split("\n");
+  let pageId: string | undefined;
   let explicitLayout = "";
   let trackerLeft: string | undefined;
   let trackerRight: string | undefined;
@@ -210,6 +211,10 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
     if (dirMatch) {
       const [, rawKey, bracketArg, val] = dirMatch;
       const key = rawKey.toLowerCase();
+      if (key === "id") {
+        pageId = val.trim();
+        continue;
+      }
       if (key === "layout") {
         explicitLayout = val.trim();
         continue;
@@ -287,6 +292,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
     index,
     label: `P${index + 1}`,
     startLine,
+    pageId,
     layoutId,
     explicitLayout: Boolean(explicitLayout),
     trackerLeft,
@@ -431,6 +437,18 @@ function validateFields(
   if (!spec.fields) return;
   const byKey = new Map(spec.fields.map((f) => [f.key, f]));
   for (const [key, value] of Object.entries(parsed)) {
+    if (key === "id") {
+      if (value !== null && value !== undefined && typeof value !== "string") {
+        diags.push({
+          severity: "ERROR",
+          code: "FIELD_TYPE",
+          location,
+          message: `\`${ref}\` key \`id\` must be string, got ${yamlKind(value)}.`,
+          fix: "Rewrite `id` as a short stable string slug.",
+        });
+      }
+      continue;
+    }
     const field = byKey.get(key);
     if (!field) {
       diags.push({

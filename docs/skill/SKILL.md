@@ -30,3 +30,7 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 ## Chart engines
 
 Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default; pass `--cdn` to load them from pinned jsDelivr URLs instead.
+
+## Stable IDs (Raft comments)
+
+Give every page a stable `@id: <slug>` directive (and key `block:` / `chart:` items an optional `id: <slug>` field) when authoring a Readout, and keep those IDs unchanged across revisions. This keeps Raft Artifact comments anchored even if page titles change or pages are inserted/reordered.

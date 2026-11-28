@@ -140,6 +140,7 @@ export interface PageAST {
   index: number;
   label: string;
   startLine: number;
+  pageId?: string;
   layoutId: string;
   explicitLayout: boolean;
   trackerLeft?: string;
