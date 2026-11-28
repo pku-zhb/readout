@@ -342,8 +342,10 @@ valFmt: "\${:.0f}"
     expect(chromelessHtml).toContain("cdn.jsdelivr.net/npm/plotly.js-dist-min@");
     expect(chromelessHtml).toContain("fitPages(stage)");
     expect(capHtml).toContain("window.__ready = true");
-    expect(capHtml).toContain("ro-plot-1-0-0");
-    expect(capHtml).not.toContain("ro-plot-2-0-0");
+    const p2ChartId = compiled.charts.find((c) => c.pageLabel === "P2")!.domId;
+    const p3ChartId = compiled.charts.find((c) => c.pageLabel === "P3")!.domId;
+    expect(capHtml).toContain(p2ChartId);
+    expect(capHtml).not.toContain(p3ChartId);
 
     // Table super-header and muted row render properly
     expect(compiled.pagesHtml[1]).toContain('colspan="2"');
@@ -653,5 +655,29 @@ src: tiny.png
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("assigns stable semantic DOM IDs that survive page insertions", () => {
+    const basePage = `<!-- @layout: two-col -->
+## Cloud CapEx drives demand
+
+\`\`\`block:callout
+title: Key Driver
+body: Hyperscalers lead spending.
+\`\`\`
+
+<!-- @slot -->
+
+\`\`\`chart:bar
+title: Revenue Mix
+categories: [A, B]
+values: [10, 20]
+\`\`\`
+`;
+    const v1 = compileReadout(parseReadout(`---\nreadout: true\n---\n\n${basePage}`));
+    const v2 = compileReadout(parseReadout(`---\nreadout: true\n---\n\n<!-- @layout: single -->\n## Inserted Background Page\n\nIntro text.\n\n---\n\n${basePage}`));
+    const extractIds = (html: string) => Array.from(html.matchAll(/\bid="([^"]+)"/g)).map((m) => m[1]);
+    expect(extractIds(v2.pagesHtml[1])).toEqual(extractIds(v1.pagesHtml[0]));
+    expect(v2.charts[0].domId).toBe(v1.charts[0].domId);
   });
 });

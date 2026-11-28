@@ -5,6 +5,48 @@ import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "./r
 import { LIGHT_THEME, themeToCssVars } from "./themes";
 import type { CompiledPlotlySpec, Diagnostic, PageAST, ReadoutAST, RenderContext, SlotItem, ThemeSpec } from "./types";
 
+function shortHash(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+function uniqueId(base: string, used: Set<string>): string {
+  let id = base;
+  let n = 2;
+  while (used.has(id)) {
+    id = `${base}-${n++}`;
+  }
+  used.add(id);
+  return id;
+}
+
+function pageAnchorSeed(page: PageAST): string {
+  if (page.title && page.title.trim()) return `title:${page.title.trim()}`;
+  const special = page.slots.flat().find((it) => it.kind === "block" && (it.blockType === "cover" || it.blockType === "section"));
+  if (special && special.kind === "block" && special.parsed?.title) {
+    return `${special.blockType}:${special.parsed.number || ""}:${String(special.parsed.title).trim()}`;
+  }
+  if (page.trackerLeft && page.trackerLeft.trim()) return `tracker:${page.trackerLeft.trim()}`;
+  for (const it of page.slots.flat()) {
+    if (it.kind === "chart" && it.parsed?.title) return `chart:${String(it.parsed.title).trim()}`;
+    if (it.kind === "block" && it.parsed?.title) return `block:${String(it.parsed.title).trim()}`;
+    if (it.kind === "markdown" && it.raw.trim()) return `md:${it.raw.trim().slice(0, 80)}`;
+  }
+  return `layout:${page.layoutId}`;
+}
+
+function attachRootId(html: string, id: string): string {
+  const m = html.match(/^(\s*<[a-zA-Z][a-zA-Z0-9-]*)(\s[^>]*?)?(\/?>)/);
+  if (!m) return html;
+  const attrs = m[2] || "";
+  if (/id\s*=/.test(attrs)) return html;
+  return `${m[1]} id="${id}"${attrs}${m[3]}${html.slice(m[0].length)}`;
+}
+
 function isVisualSlotItem(it: SlotItem): boolean {
   return it.kind === "chart" || (it.kind === "block" && it.blockType === "image");
 }
@@ -136,8 +178,9 @@ export function compileReadout(readout: ReadoutAST, themeOverride?: string): Com
     .join(";");
 
   const charts: ChartMount[] = [];
+  const usedIds = new Set<string>();
   const totalPages = readout.pages.length;
-  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts, readout.frontmatter.chartEngine === "echarts"));
+  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts, readout.frontmatter.chartEngine === "echarts", usedIds));
   const outline = readout.pages.map(buildOutlineEntry);
 
   return {
@@ -154,10 +197,11 @@ function compilePage(
   page: PageAST,
   totalPages: number,
   theme: ThemeSpec,
-  charts: ChartMount[], useECharts: boolean
+  charts: ChartMount[], useECharts: boolean, usedIds: Set<string>
 ): string {
   const layout = LayoutRegistry.get(page.layoutId) || LayoutRegistry.get("single")!;
   const hasTakeaway = Boolean(page.takeaway);
+  const pageId = uniqueId(`ro-p-${shortHash(pageAnchorSeed(page))}`, usedIds);
 
   const slotHtmls = page.slots.slice(0, layout.slots).map((slotItems, sIdx) => {
     const slotDim = layout.slotDims[sIdx] || layout.slotDims[0];
@@ -179,7 +223,8 @@ function compilePage(
 
     const innerParts = slotItems.map((item, itemIdx) => {
       if (item.kind === "markdown") {
-        return `<div class="ro-md">${renderMarkdown(item.raw)}</div>`;
+        const mdId = uniqueId(`${pageId}-md-${shortHash(item.raw.trim().slice(0, 80))}`, usedIds);
+        return `<div id="${mdId}" class="ro-md">${renderMarkdown(item.raw)}</div>`;
       }
       if (item.kind === "block") {
         if (item.parseError) {
@@ -189,7 +234,9 @@ function compilePage(
         if (!bSpec) {
           return `<div class="ro-err">Unknown block:${escapeHtml(item.blockType)}</div>`;
         }
-        return bSpec.renderHtml(item.parsed, ctx);
+        const blkSeed = `${item.blockType}:${item.parsed?.title || item.parsed?.tag || ""}`;
+        const blkId = uniqueId(`${pageId}-b-${shortHash(blkSeed)}`, usedIds);
+        return attachRootId(bSpec.renderHtml(item.parsed, ctx), blkId);
       }
       if (item.kind === "chart") {
         if (item.parseError) {
@@ -207,7 +254,8 @@ function compilePage(
           compiled.layout = {};
           compiled.config = {};
         }
-        const domId = `ro-plot-${page.index}-${sIdx}-${itemIdx}`;
+        const chartSeed = `${item.chartType}:${compiled.title || item.parsed?.title || `${sIdx}-${itemIdx}`}`;
+        const domId = uniqueId(`${pageId}-c-${shortHash(chartSeed)}`, usedIds);
         charts.push({
           domId,
           pageLabel: page.label,
@@ -216,7 +264,7 @@ function compilePage(
         });
         const plotDiv = `<div id="${domId}" class="ro-plot" data-ro-height="${compiled.heightPx}" style="width:100%;height:${compiled.heightPx}px;"></div>`;
         if (compiled.title || compiled.unit) {
-          return `<div class="ro-exhibit">
+          return `<div id="${domId}-exhibit" class="ro-exhibit">
             <div class="ro-exhibit-hd">
               <span class="ro-exhibit-title">${renderInline(compiled.title || "")}</span>
               <span class="ro-exhibit-unit">${renderInline(compiled.unit || "")}</span>
@@ -229,11 +277,11 @@ function compilePage(
       return "";
     });
 
-    return `<div class="ro-slot ro-slot-${sIdx + 1}">${innerParts.join("\n")}</div>`;
+    return `<div id="${pageId}-s${sIdx + 1}" class="ro-slot ro-slot-${sIdx + 1}">${innerParts.join("\n")}</div>`;
   });
 
   if (layout.chromeless) {
-    return `<section class="ro-page is-chromeless" data-page="${page.label}" data-index="${page.index}">
+    return `<section id="${pageId}" class="ro-page is-chromeless" data-page="${page.label}" data-index="${page.index}">
       <div class="ro-workspace ${layout.cssClass}">${slotHtmls.join("\n")}</div>
       <span class="ro-pagenum is-on-cover">${page.index + 1} / ${totalPages}</span>
     </section>`;
@@ -247,11 +295,11 @@ function compilePage(
         </div>`
       : "";
 
-  const titleHtml = page.title ? `<h2 class="ro-action-title">${renderInline(page.title)}</h2>` : "";
+  const titleHtml = page.title ? `<h2 id="${pageId}-title" class="ro-action-title">${renderInline(page.title)}</h2>` : "";
   const subHtml = page.subtitle ? `<div class="ro-subtitle">${renderInline(page.subtitle)}</div>` : "";
 
   const takeawayHtml = page.takeaway
-    ? `<div class="ro-sowhat${page.takeaway.tone !== "neutral" ? ` is-${page.takeaway.tone}` : ""}">
+    ? `<div id="${pageId}-takeaway" class="ro-sowhat${page.takeaway.tone !== "neutral" ? ` is-${page.takeaway.tone}` : ""}">
         ${page.takeaway.tag ? `<span class="ro-sowhat-tag">${escapeHtml(page.takeaway.tag)}</span>` : ""}
         <span class="ro-sowhat-txt">${renderInline(page.takeaway.text)}</span>
       </div>`
@@ -265,7 +313,7 @@ function compilePage(
     </span>
   </footer>`;
 
-  return `<section class="ro-page" data-page="${page.label}" data-index="${page.index}">
+  return `<section id="${pageId}" class="ro-page" data-page="${page.label}" data-index="${page.index}">
     <header class="ro-header">
       ${trackerHtml}
       ${titleHtml}
