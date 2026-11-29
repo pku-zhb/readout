@@ -533,6 +533,13 @@ subtitle: Clean text opening
 date: "2026-11-24"
 title: Date-Only Cover
 \`\`\`
+
+---
+
+\`\`\`block:section
+number: PART 01
+title: Clean Section Divider
+\`\`\`
 `;
     const minCompiled = compileReadout(parseReadout(minimalMd));
     expect(minCompiled.diagnostics).toEqual([]);
@@ -540,6 +547,9 @@ title: Date-Only Cover
     expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-kpis");
     expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-meta");
     expect(minCompiled.pagesHtml[1]).toContain("ro-cover-top is-quiet");
+    expect(minCompiled.pagesHtml[2]).toContain("ro-section-num");
+    expect(minCompiled.pagesHtml[2]).not.toContain("ro-section-sub");
+    expect(minCompiled.pagesHtml[2]).not.toContain("ro-section-pts");
 
     const legacyMd = `---
 readout: true
@@ -590,6 +600,9 @@ items:
     expect(coverSection).toContain("`kicker` *(deprecated)*");
     expect(coverSection).toContain("`summary` *(deprecated)*");
     expect(coverSection).toContain("`meta` *(deprecated)*");
+    const sectionDivider = ref.slice(ref.indexOf("### `block:section`"), ref.indexOf("### `block:callout`"));
+    expect(sectionDivider).toContain("`subtitle` *(deprecated)*");
+    expect(sectionDivider).toContain("`points` *(deprecated)*");
     const analysisSection = ref.slice(ref.indexOf("### `block:analysis`"), ref.indexOf("### `block:qa`"));
     expect(analysisSection).toContain("`unit` *(deprecated)*");
     const chartSection = ref.slice(ref.indexOf("## Charts"));

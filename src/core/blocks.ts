@@ -542,12 +542,24 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
   },
   {
     id: "section",
-    summary: "Full-bleed divider canvas with optional number, headline, subtitle, and roadmap items (use with `@layout: section`).",
+    summary: "Full-bleed divider canvas (`title` and optional `number`; use with `@layout: section`).",
     fields: [
       { key: "number", kind: "string", type: "string", desc: "Optional section number or label." },
       { key: "title", kind: "string", type: "string", required: true, desc: "Section headline." },
-      { key: "subtitle", kind: "string", type: "string", desc: "Optional subtitle." },
-      { key: "points", kind: "list", type: "[label, summary?][]", desc: "Optional 2–4 roadmap entries in a bottom strip." },
+      {
+        key: "subtitle",
+        kind: "string",
+        type: "string",
+        deprecated: true,
+        desc: "Legacy subtitle; omit in new drafts (keep only a clean headline).",
+      },
+      {
+        key: "points",
+        kind: "list",
+        type: "[label, summary?][]",
+        deprecated: true,
+        desc: "Legacy 2–4 roadmap entries in a bottom strip; omit in new drafts.",
+      },
     ],
     example: `number: "01"\ntitle: Section Heading`,
     renderHtml(data) {

@@ -21,7 +21,7 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 ```
 
 - The Doctor checks render integrity only (DSL syntax, live layout overflow/auto-continuation splits as `ERROR`, chart label/legend collisions, missing vault images, minimum legibility).
-- Omit deprecated page chrome (`@tracker`, `@subtitle`, `@takeaway`) in new notes — a content page header is just `## <title>`.
+- Omit deprecated page chrome (`@tracker`, `@subtitle`, `@takeaway`, `block:cover` `kicker`/`summary`/`meta`, `block:section` `subtitle`/`points`, and non-chart `unit`) in new notes — a content page header is just `## <title>`, and a section divider is just `number` + `title`.
 - Avoid `pillars-3` (poor vertical space efficiency; prefer `asym-flow`, `hero-top`, or `split-56-44`).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
 - Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts/Plotly (`--static-only` skips the live check explicitly).

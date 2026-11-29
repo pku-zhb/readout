@@ -1320,7 +1320,7 @@ mark.ro-find-hit.is-current {
   border-left: 10px solid var(--ro-primary);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 28px;
 }
 
 .ro-section-num {
@@ -1333,6 +1333,10 @@ mark.ro-find-hit.is-current {
   border-bottom: 1px solid var(--ro-rule);
 }
 
+.ro-section-hero {
+  margin: auto 0;
+}
+
 .ro-section-hero h1 {
   margin: 0 0 14px 0 !important;
   font-size: 40px !important;
@@ -1341,6 +1345,10 @@ mark.ro-find-hit.is-current {
   letter-spacing: -0.02em;
   color: var(--ro-primary) !important;
   max-width: 980px;
+}
+
+.ro-section-hero h1:last-child {
+  margin-bottom: 0 !important;
 }
 
 .ro-section-sub {

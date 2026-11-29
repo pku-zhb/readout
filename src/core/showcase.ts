@@ -115,14 +115,8 @@ kpis:
   pages.push(`@layout: section
 
 \`\`\`block:section
-number: SECTION 01 · LAYOUT = section / BLOCK = section
+number: PART 01
 title: 章节过渡页样式（Section Divider）
-subtitle: 左侧强调色竖条 + 顶部编号 + 大标题与副标题 + 底部 2–4 列路线图摘要条。
-points:
-  - [01 · 文字与排版, "text-2col · Markdown · analysis · qa · callout"]
-  - [02 · 表格与指标, "single · asym-flow · pillars-3/4 · bento-2x2"]
-  - [03 · 图表全集, "语义图表、原生配置与 notes 批注"]
-  - [04 · 注册表总览, "自动同步新增组件与全部主题 token"]
 \`\`\``);
 
   // P3: text-2col + Markdown typography + inline syntax + block:analysis
