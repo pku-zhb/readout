@@ -1,6 +1,6 @@
 ---
 name: readout
-description: Render and validate fixed-canvas (1280×720) Readout pages in Obsidian (`readout: true`) from a pure-text DSL (`@layout`, `block:<id>`, `chart:<id>`, Markdown, YAML) using the `readout` plugin and bundled Doctor.
+description: "Render and validate fixed-canvas (1280×720) Readout pages in Obsidian (`readout: true`) from a pure-text DSL (`@layout`, `block:<id>`, `chart:<id>`, Markdown, YAML) using the `readout` plugin and bundled Doctor."
 ---
 
 # Readout (`readout`)
