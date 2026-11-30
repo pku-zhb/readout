@@ -1,23 +1,23 @@
-# Readout — Plugin and Doctor Manual
+# Readout — CLI and Doctor Manual
 
-Reference for the `readout` Obsidian plugin and its CLI Doctor.
+Reference for the standalone `readout` CLI renderer and Doctor. (The former Obsidian plugin is archived; Readout now runs purely as a headless HTML/Raft Artifact toolchain.)
 
 ## 1. Components
 
 | Part | Where it runs | Role |
 | :--- | :--- | :--- |
-| Plugin | Obsidian desktop, vault `.obsidian/plugins/readout/` | Renders `readout: true` notes as 1280×720 pages, exports HTML/PDF, copies PNG |
-| Doctor | `bun`, from the skill: `readout/scripts/doctor` | Validates DSL syntax, live layout, legibility, and chart collisions inside Obsidian |
+| Doctor & Exporter | `bun`, from the skill: `readout/scripts/doctor` | Validates DSL syntax, live layout, legibility, and chart collisions in headless Chrome; exports Raft-ready HTML + sibling `assets/echarts.min.js` |
+| Bundled Engines | `readout/assets/{echarts,plotly}.min.js` | Local chart engines bundled with the skill for zero-network validation and export |
 | References | `readout/references/` | This manual (`plugin.md`) and the DSL syntax & registry schema (`dsl.md`) |
 
-Plugin, Doctor, `SKILL.md`, and references are built from one `readout` commit and deployed together.
+Doctor, bundled engines, `SKILL.md`, and references are built from one `readout` commit and deployed together.
 
 ## 2. Install, Versions, Rollback
 
 - Source: `~/lab/obsidian/packages/readout` (GitHub `pku-zhb/readout`).
-- `bun run deploy` deploys the pushed `HEAD`: refuses a dirty tree or unpushed commit, runs `bun run check`, snapshots the build to `~/lab/obsidian/releases/readout/<commit>/{plugin,skill}`, installs plugin files (`main.js`, `manifest.json`, `styles.css`, `plotly.min.js`) into the vault, installs `SKILL.md`, `scripts/`, and `references/` into the skill folder (cleaning up any legacy `authoring/` folder), and reloads the plugin if Obsidian is running.
+- `bun run deploy` deploys the pushed `HEAD`: refuses a dirty tree or unpushed commit, runs `bun run check`, snapshots the build to `~/lab/obsidian/releases/readout/<commit>/skill`, and installs `SKILL.md`, `scripts/`, `assets/`, and `references/` into `~/Harbor Drive/07 Codex/skills/readout/`.
 - Rollback: `READOUT_RELEASE=<commit> bun scripts/deploy.ts` reinstalls an existing release snapshot.
-- Charts use Plotly 2.35.2, shipped as `plotly.min.js` next to `main.js`. The view, PDF export, PNG copy, and Doctor make no network requests; only HTML exports with embedding turned off reference the CDN.
+- Charts default to **Apache ECharts 6.0.0** (Mint Island palette), shipped as `assets/echarts.min.js` alongside the skill. Legacy `chart:plotly` / explicit `chartEngine: plotly` remains supported via bundled `assets/plotly.min.js`. Doctor makes no network requests.
 
 ## 3. Opening Readouts
 
@@ -88,8 +88,9 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--screenshots <dir>` | Render `P01.png`, `P02.png`, … (1280×720) to `<dir>` |
 | `--vault <name>` | Vault name for the live check (default: folder containing `.obsidian` above the file) |
 | `--json` | Machine-readable JSON output |
-| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, inlined chart engines by default) and exit |
-| `--cdn` | Load chart engines from pinned jsDelivr CDN instead of inlining when using `--export-html` |
+| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, writes sibling `assets/echarts.min.js` by default for fast Raft Artifact loading) and exit |
+| `--inline` | Inline chart engines into a single standalone HTML file when using `--export-html` |
+| `--cdn` | Load chart engines from pinned jsDelivr CDN when using `--export-html` |
 | `--with-toolbar` | Keep the interactive toolbar and outline sidebar when using `--export-html` |
 | `--storyline` | Print page-by-page layout and titles, then exit |
 | `--reference` | Print the generated component reference |
@@ -161,4 +162,4 @@ Doctor environment:
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default; pass `--cdn` to load from pinned jsDelivr URLs instead.
+All ten semantic chart types use **Apache ECharts** (Mint Island palette) by default — no `chartEngine` field is required. Use `chart:echarts` with a declarative `option` for custom native charts; `chart:plotly` fences or explicit `chartEngine: plotly` remain opt-in only. HTML exports write sibling `assets/echarts.min.js` by default (`--inline` embeds into one file; `--cdn` uses pinned jsDelivr URLs).

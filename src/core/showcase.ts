@@ -56,8 +56,6 @@ export function generateShowcaseReadout(opts: ShowcaseOptions = {}): string {
     "split-56-44",
     "single",
     "asym-flow",
-    "pillars-3",
-    "pillars-4",
     "bento-2x2",
     "top-bottom",
     "split-50-50",
@@ -73,7 +71,6 @@ export function generateShowcaseReadout(opts: ShowcaseOptions = {}): string {
     "kpis",
     "kv",
     "flow",
-    "pillar",
     "barlist",
     "catbar",
     "matrix",
@@ -103,12 +100,11 @@ export function generateShowcaseReadout(opts: ShowcaseOptions = {}): string {
 \`\`\`block:cover
 date: "${today}"
 title: Readout 全样式自动预览样例
-subtitle: 单文件集成全部内置版式、文字组件、表格修饰、原生图表与语义配色，可在工具栏一键切换 light / dark 主题检视。
 kpis:
   - { label: 内置主题, value: "${themes.length} 套", delta: "${themes.map((t) => t.id).join(" / ")}", tone: em }
   - { label: 注册版式, value: "${layouts.length} 种", delta: "含双栏阅读 text-2col", tone: pos }
-  - { label: 结构块组件, value: "${blocks.length} 种", delta: "含 analysis / qa / pillar", tone: neutral }
-  - { label: 原生图表, value: "${charts.length} 种", delta: "支持 notes 批注与上下分层", tone: warn }
+  - { label: 结构块组件, value: "${blocks.length} 种", delta: "含 analysis / qa / bento", tone: neutral }
+  - { label: 原生图表, value: "${charts.length} 种", delta: "默认 ECharts 薄荷海岛", tone: warn }
 \`\`\``);
 
   // P2: Section divider
@@ -260,106 +256,7 @@ steps:
   - [估值重估, 触发条件, neg]
 \`\`\``);
 
-  // P7: pillars-3 + block:pillar (all 3 variants)
-  pages.push(`@layout: pillars-3
-
-## block:pillar 支持纯论述、指标+正文、指标+账本三种形态
-
-\`\`\`block:pillar
-tag: 形态 A · 纯文本（省略 kpi）
-tone: em
-title: 无需大数字的纯逻辑阐述栏
-body: 当某个维度核心是机制变化或定性判断时，可直接省略 \`kpi\` 与 \`rows\`，只保留顶部细线、标题与 14px 舒适正文段落。这样既保留三栏并列的结构感，又避免为了填格子硬造一个无意义的指标数字。
-\`\`\`
-
-+++
-
-\`\`\`block:pillar
-tag: 形态 B · 先名后值指标 + 正文
-tone: pos
-title: 指标锚定配完整因果解释
-kpiLabel: 核心业务利润率（FY27Q2）
-kpi: "14.5%"
-kpiSub: 同比扩张 +4.5pp
-body: 顶部先写指标名称，中间放克制深色数值，底部放同比变化；紧接着用两三句话讲清驱动来源与可持续性边界，读者一眼就能看懂数字背后的含义。
-\`\`\`
-
-+++
-
-\`\`\`block:pillar
-tag: 形态 C · 指标 + 键值行账本
-tone: neg
-title: 紧凑多字段核对卡片
-kpiLabel: 资本开支强度（Capex/COGS）
-kpi: "119.8%"
-kpiSub: 创 30 年历史极值
-rows:
-  - [单季 Capex, "$12.4B", em]
-  - [存货天数 DOI, "116 天", pos]
-  - [远期风险, "28E 产能放量", neg]
-  - [跟踪频率, "按季复核", warn]
-\`\`\``);
-
-  // P8: pillars-4
-  pages.push(`@layout: pillars-4
-
-## @layout: pillars-4 四列窄栏与顶部四色细线对照
-
-\`\`\`block:pillar
-tag: 01 · TONE = EM
-tone: em
-title: 蓝线强调栏
-kpiLabel: 指标名称 A
-kpi: "79.2%"
-kpiSub: +22.0pp vs 前高
-rows:
-  - [口径, 合并报表]
-  - [状态, 景气高位, em]
-\`\`\`
-
-+++
-
-\`\`\`block:pillar
-tag: 02 · TONE = POS
-tone: pos
-title: 绿线正向栏
-kpiLabel: 指标名称 B
-kpi: "+64.0%"
-kpiSub: 连续十季加速
-rows:
-  - [口径, 外部收入]
-  - [状态, 超预期, pos]
-\`\`\`
-
-+++
-
-\`\`\`block:pillar
-tag: 03 · TONE = WARN
-tone: warn
-title: 琥珀提示栏
-kpiLabel: 指标名称 C
-kpi: "30%–45%"
-kpiSub: 明年指引区间
-rows:
-  - [口径, 管理层指引]
-  - [状态, 换挡窗口, warn]
-\`\`\`
-
-+++
-
-\`\`\`block:pillar
-tag: 04 · TONE = NEG
-tone: neg
-title: 红线风险栏
-kpiLabel: 指标名称 D
-kpi: "-21.6%"
-kpiSub: 物理供给缺口
-rows:
-  - [口径, 27E 模型]
-  - [状态, 供给硬约束, neg]
-\`\`\``);
-
-  // P9: bento-2x2 + barlist + catbar + matrix + vs
+  // P7: bento-2x2 + barlist + catbar + matrix + vs
   pages.push(`@layout: bento-2x2
 
 ## 四宫格（bento-2x2）：barlist、catbar、matrix 与 vs
@@ -535,10 +432,10 @@ x: [24Q1, 24Q2, 24Q3, 24Q4, 25Q1, 25Q2, 25Q3, 25Q4]
 valFmt: "{:.0f}%"
 ref: { y: 50, label: "历史中枢 50%" }
 series:
-  - { name: 毛利率, y: [44, 48, 52, 55, 58, 61, 63, 62], labels: true }
+  - { name: 毛利率, y: [44, 48, 52, 55, 58, 61, 63, 62], showLabels: true }
   - { name: 营业利润率, y: [22, 25, 29, 32, 35, 39, 41, 40], dash: dash }
 notes:
-  - { x: 25Q3, y: 63, text: "盈利见顶 63%", ay: -28 }
+  - { x: 25Q3, y: 63, text: "盈利见顶 63%", ay: -36 }
 \`\`\``);
 
   // P14: split-50-50 + football-field + scenario-fan

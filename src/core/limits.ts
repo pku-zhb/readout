@@ -35,7 +35,7 @@ export function fitPages(root: ParentNode): { label: string; fitStep: number; co
     sec.style.height = "auto";
     sec.style.minHeight = "720px";
     let maxBottom = 0;
-    const parts = chromeless ? ".ro-workspace" : ".ro-header, .ro-workspace, .ro-sowhat";
+    const parts = chromeless ? ".ro-workspace" : ".ro-header, .ro-workspace";
     for (const child of Array.from(sec.querySelectorAll(parts)) as HTMLElement[]) {
       if (child.parentElement !== sec || child.offsetHeight <= 0) continue;
       maxBottom = Math.max(maxBottom, child.offsetTop + child.offsetHeight);
@@ -175,10 +175,6 @@ export function fitPages(root: ParentNode): { label: string; fitStep: number; co
         const totalParts = chain.length;
         chain.forEach((item, idx) => {
           item.sec.setAttribute("data-page", `${baseLabel} (${idx + 1}/${totalParts})`);
-          const tr = item.sec.querySelector(".ro-tracker-r");
-          if (tr) {
-            tr.textContent = tr.textContent ? `${tr.textContent} · ${idx + 1}/${totalParts}` : `${idx + 1}/${totalParts}`;
-          }
         });
       }
     }
@@ -223,7 +219,7 @@ export function measurePages(root: ParentNode): PageMeasure[] {
     sec.style.height = "auto";
     sec.style.minHeight = "720px";
     let maxBottom = 0;
-    const parts = chromeless ? ".ro-workspace" : ".ro-header, .ro-workspace, .ro-sowhat";
+    const parts = chromeless ? ".ro-workspace" : ".ro-header, .ro-workspace";
     for (const child of Array.from(sec.querySelectorAll(parts)) as HTMLElement[]) {
       if (child.parentElement !== sec || child.offsetHeight <= 0) continue;
       maxBottom = Math.max(maxBottom, child.offsetTop + child.offsetHeight);

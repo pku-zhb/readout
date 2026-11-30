@@ -11,30 +11,24 @@ import { buildStandaloneHtml } from "../src/obsidian/exporter";
 
 const SAMPLE_READOUT = `---
 readout: true
-theme: gs-light
+theme: light
 Author: test@agy
 ---
 
 @layout: cover
 
 \`\`\`block:cover
-kicker: SECTOR DEEP DIVE
-date: 2026-11-19
+date: "2026-11-19"
 title: Global AI Compute & Memory Readout
-subtitle: Registry-driven pure-text reading interface
 kpis:
   - [-21.6%, 27E DRAM Deficit, neg]
   - [$14.5–15.8/GB, 26Q3 Realized ASP, pos]
-meta:
-  - [Sources, Company filings & [[Worksheet 存储行业追踪]]]
 \`\`\`
 
 ---
 
 @layout: asym-flow
-@tracker: 01 · Supply & Demand | Unit: EB (1 GB = 8 Gb)
-@takeaway[neg]: Physical wafer cap forces a 33% downward revision to consensus server memory attach.
-@source: Filings & Feishu Model | Cross-checked
+@source: Filings & [[Worksheet 存储行业追踪]] | Cross-checked
 
 ## Server demand adds +25.6 EB, exceeding the 52.1 EB physical supply ceiling
 
@@ -75,7 +69,6 @@ steps:
 ---
 
 @layout: split-56-44
-@tracker: 02 · Valuation & Scenarios
 @source: Broker Consensus
 
 ## Valuation football field and bull-bear scenario fan compile cleanly
@@ -99,13 +92,14 @@ rows:
 `;
 
 describe("Readout Core Compiler & Registries", () => {
-  test("registers exactly two built-in themes (light, dark) with legacy aliases, plus layouts, blocks, and charts", () => {
+  test("registers exactly two built-in themes (light, dark) plus clean layouts, blocks, and charts", () => {
     parseReadout(SAMPLE_READOUT);
     expect(ThemeRegistry.ids()).toEqual(["light", "dark"]);
-    expect(ThemeRegistry.get("gs-light")?.id).toBe("light");
-    expect(ThemeRegistry.get("ms-editorial")?.id).toBe("light");
-    expect(ThemeRegistry.get("dark-boardroom")?.id).toBe("dark");
+    expect(ThemeRegistry.get("gs-light")).toBeUndefined();
     expect(LayoutRegistry.ids()).toContain("asym-flow");
+    expect(LayoutRegistry.ids()).not.toContain("pillars-3");
+    expect(LayoutRegistry.ids()).not.toContain("pillars-4");
+    expect(BlockRegistry.ids()).not.toContain("pillar");
     expect(BlockRegistry.ids()).toContain("flow");
     expect(BlockRegistry.ids()).toContain("matrix");
     expect(ChartRegistry.ids()).toContain("waterfall");
@@ -127,15 +121,17 @@ describe("Readout Core Compiler & Registries", () => {
     expect(compiled.pagesHtml[2]).toContain("$18.2/GB");
     expect(compiled.pagesHtml[2]).toContain("&lt;5% variance");
     expect(compiled.pagesHtml[2]).toContain("ro-pill is-pos");
-    expect(compiled.pagesHtml[0]).toContain("ro-wikilink");
+    expect(compiled.pagesHtml[1]).toContain("ro-wikilink");
   });
 
   test("switches chart palette automatically when theme changes to dark", () => {
     const ast = parseReadout(SAMPLE_READOUT);
     const light = compileReadout(ast, "light");
     const dark = compileReadout(ast, "dark");
-    expect(light.charts[0].spec.layout.plot_bgcolor).toBe("#FFFFFF");
-    expect(dark.charts[0].spec.layout.plot_bgcolor).toBe("#111C2E");
+    expect(light.charts[0].spec.option.color[0]).toBe("#4A96FF");
+    expect(dark.charts[0].spec.option.color[0]).toBe("#5CA0FF");
+    expect(light.theme.chartPalette.plotBg).toBe("#FFFFFF");
+    expect(dark.theme.chartPalette.plotBg).toBe("#111C2E");
   });
 
   test("flags unknown identifiers and slot overflows accurately", () => {
@@ -208,14 +204,14 @@ Extra slot content
     expect(fnFit({ querySelectorAll: () => [] })).toEqual([]);
   });
 
-  test("export inlines Plotly or uses the pinned CDN; nothing else touches the network", () => {
+  test("export inlines chart engines or uses the pinned CDN; nothing else touches the network", () => {
     const compiled = compileReadout(parseReadout(SAMPLE_READOUT));
-    const inline = buildStandaloneHtml("t", compiled, "", { inline: "/*PLOTLY-SRC*/ var x = '</script>';" });
-    expect(inline).toContain("/*PLOTLY-SRC*/");
+    const inline = buildStandaloneHtml("t", compiled, "", { inline: "/*PLOTLY-SRC*/", echarts: "/*ECHARTS-SRC*/ var x = '</script>';" });
+    expect(inline).toContain("/*ECHARTS-SRC*/");
     expect(inline).not.toContain("var x = '</script>'");
     expect(inline).not.toContain("cdn.plot.ly");
     const cdn = buildStandaloneHtml("t", compiled, "", { cdn: true });
-    expect(cdn).toContain(`src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"`);
+    expect(cdn).toContain(`src="https://cdn.jsdelivr.net/npm/echarts@`);
     const files = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
         e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]
@@ -246,10 +242,6 @@ readout: true
 \`\`\`block:section
 number: PART 01
 title: Valuation & Positioning
-subtitle: Peer multiples vs growth
-points:
-  - [01, Scatter regression]
-  - [02, Sensitivity grid]
 \`\`\`
 
 ---
@@ -325,8 +317,8 @@ valFmt: "\${:.0f}"
     // Scatter chart with sibling callout in slot 1 gets auto-reduced height (< full 460 - 28 = 432)
     const scatter = compiled.charts[0];
     expect(scatter.spec.heightPx).toBeLessThan(400);
-    expect(scatter.spec.data.some((tr) => String(tr.name || "").startsWith("OLS (R²=1.00)"))).toBe(true);
-    expect(scatter.spec.layout.annotations.some((a: any) => String(a.text || "").includes("OLS R² = 1.00"))).toBe(true);
+    expect(scatter.spec.option.series.some((s: any) => String(s.name || "").startsWith("OLS (R²=1.00)"))).toBe(true);
+    expect(scatter.spec.option.series[0].markPoint.data.some((p: any) => String(p.label?.formatter || "").includes("OLS R² = 1.00"))).toBe(true);
 
     // Outline metadata & single-page capture HTML
     expect(compiled.outline.map((o) => `${o.label}:${o.isSection ? "sec" : "pg"}:${o.title}`)).toEqual([
@@ -334,12 +326,12 @@ valFmt: "\${:.0f}"
       "P2:pg:Peers trade closely along the growth-multiple regression line",
       "P3:pg:Grouped bars and heatmap compile cleanly",
     ]);
-    const capHtml = buildStandaloneHtml("demo", compiled, "", { inline: "/*P*/" }, { capturePageIndex: 1 });
+    const capHtml = buildStandaloneHtml("demo", compiled, "", { inline: "/*P*/", echarts: "/*E*/" }, { capturePageIndex: 1 });
     const chromelessHtml = buildStandaloneHtml("demo", compiled, "", { cdn: true }, { chromeless: true });
     expect(chromelessHtml).not.toContain("ro-toolbar");
     expect(chromelessHtml).not.toContain("ro-outline");
     expect(chromelessHtml).toContain("overflow: visible");
-    expect(chromelessHtml).toContain("cdn.jsdelivr.net/npm/plotly.js-dist-min@");
+    expect(chromelessHtml).toContain("cdn.jsdelivr.net/npm/echarts@");
     expect(chromelessHtml).toContain("fitPages(stage)");
     expect(capHtml).toContain("window.__ready = true");
     const p2ChartId = compiled.charts.find((c) => c.pageLabel === "P2")!.domId;
@@ -361,14 +353,11 @@ readout: true
 
 \`\`\`block:cover
 title: Clean Text Cover
-subtitle: No KPI strip required
-summary: Opening paragraph explaining the analytical question directly.
 \`\`\`
 
 ---
 
 @layout: text-2col
-@takeaway[neg]: Margin contraction reflects temporary mix shift rather than pricing pressure.
 @source: [[Report|Primary Filing]] | As of Q3
 
 ## Text-first layout with analysis, Q&A, and table modifiers
@@ -378,11 +367,6 @@ title: Key Drivers
 items:
   - head: Cloud mix shift
     body: Revenue rose [num:+22%] YoY while AI capex lifted depreciation.
-\`\`\`
-
-\`\`\`block:pillar
-title: Narrative Pillar
-body: Free text without requiring a standalone KPI card.
 \`\`\`
 
 +++
@@ -438,27 +422,24 @@ Slot 4
 `;
 
     const ast = parseReadout(md);
-    // 4-slot default layout is bento-2x2 (not pillars-4)
+    // 4-slot default layout is bento-2x2
     expect(ast.pages[3].layoutId).toBe("bento-2x2");
     // Wikilink pipe in @source is preserved
     expect(ast.pages[1].sourceLeft).toBe("[[Report|Primary Filing]]");
     expect(ast.pages[1].sourceRight).toBe("As of Q3");
-    // No injected Chinese default tag on @takeaway[neg]
-    expect(ast.pages[1].takeaway?.tag).toBe("");
 
     const compiled = compileReadout(ast);
     expect(compiled.diagnostics).toEqual([]);
 
-    // Cover without kpis renders summary and no empty kpis grid
-    expect(compiled.pagesHtml[0]).toContain("ro-cover-summary");
+    // Cover without kpis renders clean title and no empty kpis grid
+    expect(compiled.pagesHtml[0]).toContain("Clean Text Cover");
     expect(compiled.pagesHtml[0]).not.toContain("ro-cover-kpis");
 
-    // Text primitives, inline [num:...], table wrap/width/footnote, no injected Chinese "资料来源：" or "风险 / 瓶颈"
+    // Text primitives, inline [num:...], table wrap/width/footnote
     const p2 = compiled.pagesHtml[1];
     expect(p2).toContain("ro-layout-text-2col");
     expect(p2).toContain("ro-analysis-item");
     expect(p2).toContain("ro-num");
-    expect(p2).toContain("ro-pillar-body");
     expect(p2).not.toContain("ro-bigval");
     expect(p2).toContain("ro-qa-who");
     expect(p2).toContain("ro-table is-fixed");
@@ -466,7 +447,6 @@ Slot 4
     expect(p2).toContain("col-wrap");
     expect(p2).toContain("ro-table-note");
     expect(p2).not.toContain("资料来源：");
-    expect(p2).not.toContain("ro-sowhat-tag");
 
     // Label-first KPIs render label before value for both object and legacy tuple formats
     const p3 = compiled.pagesHtml[2];
@@ -475,9 +455,9 @@ Slot 4
 
     // Dual-axis upper/lower band separation & chart notes annotation
     const dual = compiled.charts[0].spec;
-    expect(dual.layout.yaxis.range[1]).toBeGreaterThan(145 * 1.8);
-    expect(dual.layout.yaxis2.range[0]).toBeLessThan(18);
-    expect(dual.layout.annotations.some((a: any) => a.text === "Peak promo")).toBe(true);
+    expect(dual.option.yAxis[0].max).toBeGreaterThan(145 * 1.8);
+    expect(dual.option.yAxis[1].min).toBeLessThan(18);
+    expect(dual.option.series[0].markPoint.data.some((p: any) => String(p.label?.formatter || "") === "Peak promo")).toBe(true);
 
     // Generated reference has schemas and slot capacities, and no fenced YAML example blocks
     const ref = renderComponentReference();
@@ -508,8 +488,10 @@ Slot 4
     for (const id of ChartRegistry.ids()) {
       expect(mdLight).toContain(`\`\`\`chart:${id}`);
     }
-    const legacy = compileReadout(parseReadout(mdLight.replace("chartEngine: echarts", "")));
-    expect(legacy.charts.filter(c => c.spec.option)).toHaveLength(1);
+    const defaultEngine = compileReadout(parseReadout(mdLight.replace("chartEngine: echarts", "")));
+    expect(defaultEngine.charts.filter(c => c.spec.option).length).toBeGreaterThanOrEqual(11);
+    const explicitPlotly = compileReadout(parseReadout(mdLight.replace("chartEngine: echarts", "chartEngine: plotly")));
+    expect(explicitPlotly.charts.filter(c => c.spec.option)).toHaveLength(1);
     expect(compiledLight.charts.filter(c => c.spec.option).length).toBeGreaterThanOrEqual(11);
     for (const {spec} of compiledLight.charts) {
       if (spec.option) expect(spec.option.series.length).toBeGreaterThan(0);
@@ -517,14 +499,13 @@ Slot 4
     }
   });
 
-  test("supports minimal cover without chrome while preserving legacy directives and marking deprecated schema fields", () => {
+  test("rejects retired chrome directives, pillar layouts/blocks, and retired cover/section/block fields", () => {
     const minimalMd = `---
 readout: true
 ---
 
 \`\`\`block:cover
 title: Minimal Cover
-subtitle: Clean text opening
 \`\`\`
 
 ---
@@ -545,72 +526,62 @@ title: Clean Section Divider
     expect(minCompiled.diagnostics).toEqual([]);
     expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-top");
     expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-kpis");
-    expect(minCompiled.pagesHtml[0]).not.toContain("ro-cover-meta");
     expect(minCompiled.pagesHtml[1]).toContain("ro-cover-top is-quiet");
     expect(minCompiled.pagesHtml[2]).toContain("ro-section-num");
-    expect(minCompiled.pagesHtml[2]).not.toContain("ro-section-sub");
-    expect(minCompiled.pagesHtml[2]).not.toContain("ro-section-pts");
 
-    const legacyMd = `---
+    const retiredMd = `---
 readout: true
 ---
 
 \`\`\`block:cover
-kicker: LEGACY
-date: "2026-11-24"
-title: Legacy Full Cover
-subtitle: Subtitle line
-summary: Legacy summary paragraph.
-kpis:
-  - { label: Margin, value: "42%", tone: pos }
+kicker: RETIRED
+title: Retired Cover
+subtitle: Retired subtitle
+summary: Retired summary
 meta:
   - [Author, Team]
 \`\`\`
 
 ---
 
-@layout: single
-@tracker: 01 · Section | Right Note
-@subtitle: Legacy subtitle
-@takeaway[em|Note]: Legacy takeaway strip.
+@layout: pillars-3
+@tracker: 01 · Retired
+@subtitle: Retired subtitle
+@takeaway[em]: Retired takeaway
 
-## Legacy Page Title
+## Retired Page
+
+\`\`\`block:pillar
+title: Retired Pillar
+\`\`\`
 
 \`\`\`block:analysis
-title: Legacy Unit
+title: Retired Unit
 unit: "%"
 items:
   - head: Point
-    body: Legacy block unit still compiles cleanly.
+    body: Text
+\`\`\`
+
+---
+
+\`\`\`block:section
+number: PART 02
+title: Retired Section
+subtitle: Retired sub
+points:
+  - [A, B]
 \`\`\`
 `;
-    const legCompiled = compileReadout(parseReadout(legacyMd));
-    expect(legCompiled.diagnostics).toEqual([]);
-    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-top");
-    expect(legCompiled.pagesHtml[0]).not.toContain("is-quiet");
-    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-summary");
-    expect(legCompiled.pagesHtml[0]).toContain("ro-cover-meta");
-    expect(legCompiled.pagesHtml[1]).toContain("ro-tracker-r");
-    expect(legCompiled.pagesHtml[1]).toContain("ro-subtitle");
-    expect(legCompiled.pagesHtml[1]).toContain("ro-sowhat");
-    expect(legCompiled.pagesHtml[1]).toContain("ro-exhibit-unit");
-
-    const ref = renderComponentReference();
-    const coverSection = ref.slice(ref.indexOf("### `block:cover`"), ref.indexOf("### `block:analysis`"));
-    expect(coverSection).toContain("`kicker` *(deprecated)*");
-    expect(coverSection).toContain("`summary` *(deprecated)*");
-    expect(coverSection).toContain("`meta` *(deprecated)*");
-    const sectionDivider = ref.slice(ref.indexOf("### `block:section`"), ref.indexOf("### `block:callout`"));
-    expect(sectionDivider).toContain("`subtitle` *(deprecated)*");
-    expect(sectionDivider).toContain("`points` *(deprecated)*");
-    const analysisSection = ref.slice(ref.indexOf("### `block:analysis`"), ref.indexOf("### `block:qa`"));
-    expect(analysisSection).toContain("`unit` *(deprecated)*");
-    const chartSection = ref.slice(ref.indexOf("## Charts"));
-    expect(chartSection).not.toContain("`unit` *(deprecated)*");
+    const codes = compileReadout(parseReadout(retiredMd)).diagnostics.map((d) => d.code);
+    expect(codes).toContain("UNKNOWN_DIRECTIVE");
+    expect(codes).toContain("UNKNOWN_LAYOUT");
+    expect(codes).toContain("UNKNOWN_BLOCK");
+    expect(codes).toContain("UNKNOWN_FIELD");
   });
 
-  test("doctor --export-html inlines chart engines by default, supports --cdn, and preserves data-ro-src when inlining images", () => {
-    const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+  test("doctor --export-html writes sibling assets/echarts.min.js by default, supports --inline and --cdn, and preserves data-ro-src", () => {
+    const { existsSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
     const { tmpdir } = require("node:os");
     const dir = mkdtempSync(join(tmpdir(), "readout-export-test-"));
     try {
@@ -624,7 +595,6 @@ items:
         mdPath,
         `---
 readout: true
-chartEngine: echarts
 ---
 
 @layout: split-50-50
@@ -654,9 +624,20 @@ src: tiny.png
       });
       expect(r1.exitCode).toBe(0);
       const htmlDefault = readFileSync(defaultOut, "utf8");
+      expect(htmlDefault).toContain('<script src="assets/echarts.min.js"></script>');
+      expect(existsSync(join(dir, "assets/echarts.min.js"))).toBe(true);
       expect(htmlDefault).not.toContain("cdn.jsdelivr.net");
       expect(htmlDefault).toContain('<img src="data:image/png;base64,');
       expect(htmlDefault).toContain('data-ro-src="tiny.png"');
+
+      const inlineOut = join(dir, "inline.html");
+      const rInline = Bun.spawnSync(["bun", "cli/doctor.ts", mdPath, "--export-html", inlineOut, "--inline"], {
+        cwd: process.cwd(),
+      });
+      expect(rInline.exitCode).toBe(0);
+      const htmlInline = readFileSync(inlineOut, "utf8");
+      expect(htmlInline).not.toContain('src="assets/echarts.min.js"');
+      expect(htmlInline.length).toBeGreaterThan(500_000);
 
       const cdnOut = join(dir, "cdn.html");
       const r2 = Bun.spawnSync(["bun", "cli/doctor.ts", mdPath, "--export-html", cdnOut, "--cdn"], {

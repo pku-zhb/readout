@@ -6,13 +6,6 @@ const TONE_TYPE = "neutral | em | pos | neg | warn";
 
 const EXHIBIT_FIELDS: FieldSpec[] = [
   { key: "title", kind: "string", type: "string", desc: "Optional header label above the block." },
-  {
-    key: "unit",
-    kind: "string",
-    type: "string",
-    deprecated: true,
-    desc: "Legacy right-aligned header note; omit in new drafts (put units in titles, table headers, or charts).",
-  },
 ];
 
 const KV_ROWS_TYPE = "[key, value, tone?][]";
@@ -90,34 +83,27 @@ function parseKpiItem(item: any): { label: string; value: string; delta: string;
 export const BUILTIN_BLOCKS: BlockSpec[] = [
   {
     id: "cover",
-    summary: "Full-bleed title page (`title`, optional `subtitle`, `date`, and `kpis`).",
+    summary: "Full-bleed title page (`title`, optional `date`, and `kpis`).",
     fields: [
-      { key: "kicker", kind: "string", type: "string", deprecated: true, desc: "Legacy top-left label; omit in new drafts." },
       { key: "date", kind: "string", type: "string", desc: "Top-right date string (quote to avoid YAML date parsing)." },
       { key: "title", kind: "string", type: "string", required: true, desc: "Main headline." },
-      { key: "subtitle", kind: "string", type: "string", desc: "Optional subtitle under the headline." },
-      { key: "summary", kind: "string", type: "string", deprecated: true, desc: "Legacy opening paragraph; omit in new drafts." },
       {
         key: "kpis",
         kind: "list",
         type: "({ label, value, delta?, tone? } | [value, label, tone?])[]",
         desc: `Optional metric strip rendered label-first. Omit for a clean text cover. \`tone\`: ${TONE_TYPE}.`,
       },
-      { key: "meta", kind: "list", type: "[label, value][]", deprecated: true, desc: "Legacy bottom metadata lines; omit in new drafts." },
     ],
-    example: `title: Cover Title\nsubtitle: Concise scope line\ndate: "2026-11-24"`,
+    example: `title: Cover Title\ndate: "2026-11-24"`,
     renderHtml(data) {
       const kpis: any[] = Array.isArray(data?.kpis) ? data.kpis : [];
-      const meta: any[] = Array.isArray(data?.meta) ? data.meta : [];
-      const hasKicker = Boolean(data?.kicker);
       const hasDate = Boolean(data?.date);
-      const topHtml =
-        hasKicker || hasDate
-          ? `<div class="ro-cover-top${hasKicker ? "" : " is-quiet"}">
-          <span>${renderInline(String(data?.kicker || ""))}</span>
+      const topHtml = hasDate
+        ? `<div class="ro-cover-top is-quiet">
+          <span></span>
           <span>${escapeHtml(String(data?.date || ""))}</span>
         </div>`
-          : "";
+        : "";
       const kpiHtml = kpis
         .map((item) => {
           const k = parseKpiItem(item);
@@ -130,22 +116,12 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
         })
         .join("");
 
-      const metaHtml = meta
-        .map((m) => {
-          const [k, v] = Array.isArray(m) ? m : [m?.label ?? m?.k, m?.value ?? m?.v];
-          return `<div><strong>${escapeHtml(String(k ?? ""))}</strong>: ${renderInline(String(v ?? ""))}</div>`;
-        })
-        .join("");
-
       return `<div class="ro-cover">
         ${topHtml}
         <div class="ro-cover-hero">
           <h1>${renderInline(String(data?.title || ""))}</h1>
-          ${data?.subtitle ? `<p class="ro-cover-sub">${renderInline(String(data.subtitle))}</p>` : ""}
-          ${data?.summary ? `<p class="ro-cover-summary">${renderInline(String(data.summary))}</p>` : ""}
         </div>
         ${kpis.length ? `<div class="ro-cover-kpis cols-${Math.min(4, Math.max(1, kpis.length))}">${kpiHtml}</div>` : ""}
-        ${meta.length ? `<div class="ro-cover-meta">${metaHtml}</div>` : ""}
       </div>`;
     },
   },
@@ -203,36 +179,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
           return `<div class="ro-qa-item">${q}${a}${note}</div>`;
         })
         .join("");
-      return renderExhibitWrap(data?.title, data?.unit, `<div class="ro-qa">${html}</div>`);
-    },
-  },
-  {
-    id: "pillar",
-    summary: "Column card with top rule, title, optional prose `body`, optional label-first metric, and optional key-value rows.",
-    fields: [
-      { key: "tag", kind: "string", type: "string", desc: "Optional small label above the title." },
-      { key: "tone", kind: "string", type: TONE_TYPE, desc: "Optional accent color for the top hairline." },
-      { key: "title", kind: "string", type: "string", required: true, desc: "Column heading." },
-      { key: "body", kind: "string", type: "string", desc: "Optional free-text paragraph (inline Markdown supported)." },
-      { key: "kpiLabel", kind: "string", type: "string", desc: "Label shown above `kpi`." },
-      { key: "kpi", kind: "string", type: "string", desc: "Optional metric value. Omit when no standalone figure is needed." },
-      { key: "kpiSub", kind: "string", type: "string", desc: "Optional context/delta line under `kpi` (used as label above `kpi` if `kpiLabel` is omitted)." },
-      { key: "rows", kind: "list", type: KV_ROWS_TYPE, desc: KV_ROWS_DESC },
-    ],
-    example: `title: Column Heading\nbody: Concise prose explaining the driver and its implication.`,
-    renderHtml(data) {
-      const tone = normTone(data?.tone);
-      const toneCls = tone !== "neutral" ? ` is-${tone}` : "";
-      const hasKpi = data?.kpi !== undefined && data?.kpi !== null && String(data.kpi).trim() !== "";
-      const label = data?.kpiLabel ? String(data.kpiLabel) : data?.kpiSub ? String(data.kpiSub) : undefined;
-      const delta = data?.kpiLabel && data?.kpiSub ? String(data.kpiSub) : undefined;
-      return `<div class="ro-pillar${toneCls}">
-        ${data?.tag ? `<div class="ro-pillar-tag">${renderInline(String(data.tag))}</div>` : ""}
-        <div class="ro-pillar-title">${renderInline(String(data?.title || ""))}</div>
-        ${hasKpi ? renderMetricCard(label, String(data.kpi), delta, tone) : ""}
-        ${data?.body ? `<p class="ro-pillar-body">${renderInline(String(data.body))}</p>` : ""}
-        ${renderKvRows(data?.rows || [])}
-      </div>`;
+      return renderExhibitWrap(data?.title, undefined, `<div class="ro-qa">${html}</div>`);
     },
   },
   {
@@ -546,40 +493,14 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
     fields: [
       { key: "number", kind: "string", type: "string", desc: "Optional section number or label." },
       { key: "title", kind: "string", type: "string", required: true, desc: "Section headline." },
-      {
-        key: "subtitle",
-        kind: "string",
-        type: "string",
-        deprecated: true,
-        desc: "Legacy subtitle; omit in new drafts (keep only a clean headline).",
-      },
-      {
-        key: "points",
-        kind: "list",
-        type: "[label, summary?][]",
-        deprecated: true,
-        desc: "Legacy 2–4 roadmap entries in a bottom strip; omit in new drafts.",
-      },
     ],
     example: `number: "01"\ntitle: Section Heading`,
     renderHtml(data) {
-      const points: any[] = Array.isArray(data?.points) ? data.points : [];
-      const ptsHtml = points
-        .map((p) => {
-          const [lbl, sum] = Array.isArray(p) ? p : [p?.label ?? p?.title, p?.summary ?? p?.desc];
-          return `<div class="ro-section-pt">
-            <div class="ro-section-pt-lbl">${renderInline(String(lbl ?? ""))}</div>
-            ${sum ? `<div class="ro-section-pt-sum">${renderInline(String(sum))}</div>` : ""}
-          </div>`;
-        })
-        .join("");
       return `<div class="ro-section">
         ${data?.number ? `<div class="ro-section-num">${renderInline(String(data.number))}</div>` : ""}
         <div class="ro-section-hero">
           <h1>${renderInline(String(data?.title || ""))}</h1>
-          ${data?.subtitle ? `<p class="ro-section-sub">${renderInline(String(data.subtitle))}</p>` : ""}
         </div>
-        ${points.length ? `<div class="ro-section-pts cols-${Math.min(4, Math.max(2, points.length))}">${ptsHtml}</div>` : ""}
       </div>`;
     },
   },
@@ -632,12 +553,11 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const rawSrc = String(data?.src ?? "").trim().replace(/^\[\[|\]\]$/g, "").split("|")[0].trim();
       const isRemote = /^(?:https?:\/\/|data:)/i.test(rawSrc);
       const fit = String(data?.fit || "contain").toLowerCase() === "cover" ? "cover" : "contain";
-      const headerDeduct = data?.title || data?.unit ? 28 : 0;
+      const headerDeduct = data?.title ? 28 : 0;
       const captionDeduct = data?.caption ? 24 : 0;
-      const takeawayDeduct = ctx.hasTakeaway ? 52 : 0;
       const siblingDeduct = ctx.siblingHeightEstPx || 0;
       const visualCount = Math.max(1, ctx.visualItemCount || 1);
-      const avail = Math.floor((ctx.slotDim.heightPx - takeawayDeduct - siblingDeduct) / visualCount);
+      const avail = Math.floor((ctx.slotDim.heightPx - siblingDeduct) / visualCount);
       const heightPx = Math.max(
         120,
         data?.height ? Number(data.height) : avail - headerDeduct - captionDeduct
@@ -647,7 +567,7 @@ export const BUILTIN_BLOCKS: BlockSpec[] = [
       const capHtml = data?.caption ? `<div class="ro-img-cap">${renderInline(String(data.caption))}</div>` : "";
       return renderExhibitWrap(
         data?.title,
-        data?.unit,
+        undefined,
         `<figure class="ro-img-wrap"><div class="ro-img-box" data-ro-height="${heightPx}" style="height:${heightPx}px;">${imgTag}</div>${capHtml}</figure>`
       );
     },

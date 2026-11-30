@@ -52,11 +52,14 @@ copyFileSync(resolve("node_modules/plotly.js-dist-min/plotly.min.js"), resolve("
 
 copyFileSync(resolve("node_modules/echarts/dist/echarts.min.js"), resolve("echarts.min.js"));
 
-// 2. Doctor + strict skill docs + standalone browser core bundle
+// 2. Doctor + strict skill docs + bundled chart engines + standalone browser core bundle
 rmSync(resolve("dist"), { recursive: true, force: true });
 mkdirSync(resolve("dist/skill/scripts"), { recursive: true });
+mkdirSync(resolve("dist/skill/assets"), { recursive: true });
 mkdirSync(resolve("dist/skill/references"), { recursive: true });
 mkdirSync(resolve("dist/web"), { recursive: true });
+copyFileSync(resolve("echarts.min.js"), resolve("dist/skill/assets/echarts.min.js"));
+copyFileSync(resolve("plotly.min.js"), resolve("dist/skill/assets/plotly.min.js"));
 await bundle(
   {
     entrypoints: [resolve("src/core/web.ts")],

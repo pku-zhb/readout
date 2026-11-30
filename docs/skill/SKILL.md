@@ -1,18 +1,18 @@
 ---
 name: readout
-description: "Render and validate fixed-canvas (1280×720) Readout pages in Obsidian (`readout: true`) from a pure-text DSL (`@layout`, `block:<id>`, `chart:<id>`, Markdown, YAML) using the `readout` plugin and bundled Doctor."
+description: "Render, export, and validate fixed-canvas (1280×720) Readout pages (`readout: true`) from a pure-text DSL (`@layout`, `block:<id>`, `chart:<id>`, Markdown, YAML) using the standalone Readout CLI and bundled Doctor."
 ---
 
 # Readout (`readout`)
 
-Readout is a Markdown-to-pages rendering tool for Obsidian (1280×720 fixed canvas, bundled ECharts and Plotly charts, pure-text DSL). It handles layout, typography, charts, export, and objective render QA — it prescribes no storyline, density, or writing style.
+Readout is a standalone Markdown-to-pages rendering tool (1280×720 fixed canvas, Apache ECharts default with Mint Island palette, pure-text DSL). It handles layout, typography, charts, HTML export, and objective render QA — it prescribes no storyline, density, or writing style.
 
 ## References
 
-- [references/dsl.md](references/dsl.md) — Complete DSL syntax, slot capacities, and every theme, layout, block, and chart schema. Authoritative for what the plugin accepts.
-- [references/plugin.md](references/plugin.md) — Plugin view, settings, export, Doctor options, and diagnostic codes.
+- [references/dsl.md](references/dsl.md) — Complete DSL syntax, slot capacities, and every theme, layout, block, and chart schema. Authoritative for what Readout accepts.
+- [references/plugin.md](references/plugin.md) — CLI Doctor options, HTML export modes, themes, and diagnostic codes.
 
-## Validation
+## Validation & Export
 
 Run the bundled Doctor after writing or editing a Readout note and resolve any `ERROR`:
 
@@ -20,16 +20,15 @@ Run the bundled Doctor after writing or editing a Readout note and resolve any `
 "$HOME/Harbor Drive/07 Codex/skills/readout/scripts/doctor" "<ABSOLUTE_READOUT_PATH>"
 ```
 
-- The Doctor checks render integrity only (DSL syntax, live layout overflow/auto-continuation splits as `ERROR`, chart label/legend collisions, missing vault images, minimum legibility).
-- Omit deprecated page chrome (`@tracker`, `@subtitle`, `@takeaway`, `block:cover` `kicker`/`summary`/`meta`, `block:section` `subtitle`/`points`, and non-chart `unit`) in new notes — a content page header is just `## <title>`, and a section divider is just `number` + `title`.
-- Avoid `pillars-3` (poor vertical space efficiency; prefer `asym-flow`, `hero-top`, or `split-56-44`).
+- The Doctor checks render integrity only (DSL syntax, live layout overflow/auto-continuation splits as `ERROR`, chart label/legend collisions, missing local images, minimum legibility).
+- Keep page chrome strictly minimal: content page headers are `## <title>` only, section dividers are `number` + `title` only, covers are `title` (+ optional `date` / `kpis`). Legacy page chrome (`@tracker`, `@subtitle`, `@takeaway`, `pillars-3`, `pillars-4`, `block:pillar`) is removed and rejected by Doctor.
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
-- Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts/Plotly (`--static-only` skips the live check explicitly).
-- Headless HTML export: pass `--export-html <out.html>` (chromeless, natural scroll, inlined chart engines by default; add `--cdn` to load engines from pinned jsDelivr URLs, or `--with-toolbar` to keep the toolbar/outline).
+- Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts (`--static-only` skips the live check explicitly).
+- Headless HTML export: pass `--export-html <out.html>` (chromeless, natural scroll, writes sibling `assets/echarts.min.js` by default for fast Raft Artifact loading; pass `--inline` for a single offline HTML file, `--cdn` for pinned jsDelivr URLs, or `--with-toolbar` to keep the toolbar/outline).
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default; pass `--cdn` to load them from pinned jsDelivr URLs instead.
+All ten semantic chart types use **Apache ECharts** with the Mint Island (`薄荷海岛`) palette by default — no `chartEngine` field is required. Use `chart:echarts` with a declarative `option` for custom native charts. Legacy `chart:plotly` fences or explicit `chartEngine: plotly` remain opt-in only.
 
 ## Stable IDs (Raft comments)
 

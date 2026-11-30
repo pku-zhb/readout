@@ -16,7 +16,7 @@ export function ensureBuiltinsRegistered(): void {
   registerBuiltinCharts();
 }
 
-const KNOWN_DIRECTIVES = ["layout", "tracker", "subtitle", "takeaway", "source"];
+const KNOWN_DIRECTIVES = ["id", "layout", "source"];
 
 function parseTone(raw?: string): Tone {
   if (!raw) return "neutral";
@@ -173,11 +173,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
   const lines = pageText.split("\n");
   let pageId: string | undefined;
   let explicitLayout = "";
-  let trackerLeft: string | undefined;
-  let trackerRight: string | undefined;
   let title: string | undefined;
-  let subtitle: string | undefined;
-  let takeaway: PageAST["takeaway"];
   let sourceLeft: string | undefined;
   let sourceRight: string | undefined;
   const unknownDirectives: { name: string; line: number }[] = [];
@@ -209,7 +205,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
     // Parse `@directive` lines
     const dirMatch = /^@([a-zA-Z-]+)(?:\[([^\]]+)\])?:\s*(.+)$/.exec(trimmed);
     if (dirMatch) {
-      const [, rawKey, bracketArg, val] = dirMatch;
+      const [, rawKey, , val] = dirMatch;
       const key = rawKey.toLowerCase();
       if (key === "id") {
         pageId = val.trim();
@@ -219,36 +215,8 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         explicitLayout = val.trim();
         continue;
       }
-      if (key === "tracker") {
-        [trackerLeft, trackerRight] = splitDirectivePipe(val);
-        continue;
-      }
-      if (key === "subtitle") {
-        subtitle = val.trim();
-        continue;
-      }
       if (key === "source") {
         [sourceLeft, sourceRight] = splitDirectivePipe(val);
-        continue;
-      }
-      if (key === "takeaway" || key === "sowhat") {
-        let tone: Tone = "neutral";
-        let customTag = "";
-        if (bracketArg) {
-          const bParts = bracketArg.split("|").map((s) => s.trim());
-          const maybeTone = parseTone(bParts[0]);
-          if (maybeTone !== "neutral" || ["neutral"].includes(bParts[0].toLowerCase())) {
-            tone = maybeTone;
-            customTag = bParts[1] || "";
-          } else {
-            customTag = bParts[0];
-          }
-        }
-        takeaway = {
-          tone,
-          tag: customTag,
-          text: val.trim(),
-        };
         continue;
       }
       unknownDirectives.push({ name: rawKey, line: lineNo });
@@ -295,11 +263,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
     pageId,
     layoutId,
     explicitLayout: Boolean(explicitLayout),
-    trackerLeft,
-    trackerRight,
     title,
-    subtitle,
-    takeaway,
     sourceLeft,
     sourceRight,
     unknownDirectives: unknownDirectives.length ? unknownDirectives : undefined,

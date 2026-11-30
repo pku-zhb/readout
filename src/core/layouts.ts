@@ -4,8 +4,7 @@ import type { LayoutSpec } from "./types";
 /**
  * Standard 1280 x 720 page geometry:
  * Horizontal padding: 48px left + 48px right -> Content width = 1184px.
- * Vertical: Top header (~92px) + Footer (~38px) -> Standard workspace height = ~540px
- * (or ~480px when a `@takeaway` bottom strip is present).
+ * Vertical: Top header (~68px) + Footer (~38px) -> Standard workspace height = ~560px.
  */
 export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
@@ -110,31 +109,6 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
       { widthPx: 728, heightPx: 350 },
       { widthPx: 426, heightPx: 350 },
       { widthPx: 1184, heightPx: 105 },
-    ],
-  },
-  {
-    id: "pillars-3",
-    name: "Three Columns",
-    description: "Three equal columns (381px each). [Not recommended — poor vertical space efficiency; prefer asym-flow, hero-top, or split-56-44.]",
-    slots: 3,
-    cssClass: "ro-layout-pillars-3",
-    slotDims: [
-      { widthPx: 381, heightPx: 468 },
-      { widthPx: 381, heightPx: 468 },
-      { widthPx: 381, heightPx: 468 },
-    ],
-  },
-  {
-    id: "pillars-4",
-    name: "Four Columns",
-    description: "Four equal narrow columns (284px each).",
-    slots: 4,
-    cssClass: "ro-layout-pillars-4",
-    slotDims: [
-      { widthPx: 284, heightPx: 468 },
-      { widthPx: 284, heightPx: 468 },
-      { widthPx: 284, heightPx: 468 },
-      { widthPx: 284, heightPx: 468 },
     ],
   },
   {

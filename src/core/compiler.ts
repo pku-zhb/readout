@@ -34,7 +34,6 @@ function pageAnchorSeed(page: PageAST): string {
   if (special && special.kind === "block" && special.parsed?.title) {
     return `${special.blockType}:${special.parsed.number || ""}:${String(special.parsed.title).trim()}`;
   }
-  if (page.trackerLeft && page.trackerLeft.trim()) return `tracker:${page.trackerLeft.trim()}`;
   for (const it of page.slots.flat()) {
     if (it.kind === "chart" && it.parsed?.title) return `chart:${String(it.parsed.title).trim()}`;
     if (it.kind === "block" && it.parsed?.title) return `block:${String(it.parsed.title).trim()}`;
@@ -184,7 +183,7 @@ export function compileReadout(readout: ReadoutAST, themeOverride?: string): Com
   const charts: ChartMount[] = [];
   const usedIds = new Set<string>();
   const totalPages = readout.pages.length;
-  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts, readout.frontmatter.chartEngine === "echarts", usedIds));
+  const pagesHtml = readout.pages.map((pg) => compilePage(pg, totalPages, theme, charts, readout.frontmatter.chartEngine !== "plotly", usedIds));
   const outline = readout.pages.map(buildOutlineEntry);
 
   return {
@@ -204,7 +203,6 @@ function compilePage(
   charts: ChartMount[], useECharts: boolean, usedIds: Set<string>
 ): string {
   const layout = LayoutRegistry.get(page.layoutId) || LayoutRegistry.get("single")!;
-  const hasTakeaway = Boolean(page.takeaway);
   const explicitPageId = page.pageId ? sanitizeId(page.pageId) : "";
   const pageId = uniqueId(explicitPageId ? `ro-p-${explicitPageId}` : `ro-p-${shortHash(pageAnchorSeed(page))}`, usedIds);
 
@@ -219,7 +217,6 @@ function compilePage(
     const ctx: RenderContext = {
       theme,
       slotDim,
-      hasTakeaway,
       pageIndex: page.index,
       slotIndex: sIdx,
       siblingHeightEstPx,
@@ -294,23 +291,7 @@ function compilePage(
     </section>`;
   }
 
-  const trackerHtml =
-    page.trackerLeft || page.trackerRight
-      ? `<div class="ro-tracker">
-          <span class="ro-tracker-l">${renderInline(page.trackerLeft || "")}</span>
-          <span class="ro-tracker-r">${renderInline(page.trackerRight || "")}</span>
-        </div>`
-      : "";
-
   const titleHtml = page.title ? `<h2 id="${pageId}-title" class="ro-action-title">${renderInline(page.title)}</h2>` : "";
-  const subHtml = page.subtitle ? `<div class="ro-subtitle">${renderInline(page.subtitle)}</div>` : "";
-
-  const takeawayHtml = page.takeaway
-    ? `<div id="${pageId}-takeaway" class="ro-sowhat${page.takeaway.tone !== "neutral" ? ` is-${page.takeaway.tone}` : ""}">
-        ${page.takeaway.tag ? `<span class="ro-sowhat-tag">${escapeHtml(page.takeaway.tag)}</span>` : ""}
-        <span class="ro-sowhat-txt">${renderInline(page.takeaway.text)}</span>
-      </div>`
-    : "";
 
   const footerHtml = `<footer class="ro-footer">
     <span class="ro-footer-src">${page.sourceLeft ? renderInline(page.sourceLeft) : ""}</span>
@@ -322,14 +303,11 @@ function compilePage(
 
   return `<section id="${pageId}" class="ro-page" data-page="${page.label}" data-index="${page.index}">
     <header class="ro-header">
-      ${trackerHtml}
       ${titleHtml}
-      ${subHtml}
     </header>
     <div class="ro-workspace ${layout.cssClass}">
       ${slotHtmls.join("\n")}
     </div>
-    ${takeawayHtml}
     ${footerHtml}
   </section>`;
 }

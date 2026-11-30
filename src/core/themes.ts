@@ -29,21 +29,21 @@ export const LIGHT_THEME: ThemeSpec = {
     muted: "#64748B",
     rule: "#CBD5E1",
     hairline: "#E2E8F0",
-    pos: "#0F766E",
-    posBg: "#F0FDFA",
-    posBorder: "#99F6E4",
-    neg: "#B91C1C",
-    negBg: "#FEF2F2",
-    negBorder: "#FECACA",
-    warn: "#B45309",
+    pos: "#169C6E",
+    posBg: "#ECFDF5",
+    posBorder: "#A7F3D0",
+    neg: "#D93B5A",
+    negBg: "#FFF1F4",
+    negBorder: "#FECDD6",
+    warn: "#D97706",
     warnBg: "#FFFBEB",
     warnBorder: "#FDE68A",
   },
   chartPalette: {
-    colorway: ["#0B1F3A", "#2563EB", "#0F766E", "#0284C7", "#94A3B8", "#D97706", "#B91C1C"],
+    colorway: ["#4A96FF", "#FF8656", "#29C58F", "#FF607D", "#BD63F2", "#19C2DC", "#94A3B8"],
     plotBg: "#FFFFFF",
-    gridColor: "#E2E8F0",
-    axisColor: "#94A3B8",
+    gridColor: "#E8EEF5",
+    axisColor: "#CBD5E1",
     textColor: "#0F172A",
     mutedText: "#64748B",
     paleBar: "#CBD5E1",
@@ -76,20 +76,20 @@ export const DARK_THEME: ThemeSpec = {
     muted: "#94A3B8",
     rule: "#334155",
     hairline: "#1E293B",
-    pos: "#34D399",
-    posBg: "rgba(16, 185, 129, 0.14)",
-    posBorder: "rgba(52, 211, 153, 0.35)",
-    neg: "#FB7185",
-    negBg: "rgba(244, 63, 94, 0.15)",
-    negBorder: "rgba(251, 113, 133, 0.35)",
+    pos: "#29C58F",
+    posBg: "rgba(41, 197, 143, 0.14)",
+    posBorder: "rgba(41, 197, 143, 0.35)",
+    neg: "#FF607D",
+    negBg: "rgba(255, 96, 125, 0.15)",
+    negBorder: "rgba(255, 96, 125, 0.35)",
     warn: "#FBBF24",
     warnBg: "rgba(245, 158, 11, 0.15)",
     warnBorder: "rgba(251, 191, 36, 0.35)",
   },
   chartPalette: {
-    colorway: ["#60A5FA", "#34D399", "#38BDF8", "#A78BFA", "#64748B", "#FBBF24", "#FB7185"],
+    colorway: ["#5CA0FF", "#FF9369", "#34D399", "#FF738D", "#C87AF5", "#26CCE4", "#64748B"],
     plotBg: "#111C2E",
-    gridColor: "#1E293B",
+    gridColor: "#223044",
     axisColor: "#475569",
     textColor: "#E2E8F0",
     mutedText: "#94A3B8",
@@ -107,10 +107,6 @@ export const DARK_BOARDROOM_THEME = DARK_THEME;
 export function registerBuiltinThemes(): void {
   ThemeRegistry.register(LIGHT_THEME);
   ThemeRegistry.register(DARK_THEME);
-  // Silent legacy aliases so existing notes keep working without cluttering the 2-theme list
-  ThemeRegistry.alias("gs-light", "light");
-  ThemeRegistry.alias("ms-editorial", "light");
-  ThemeRegistry.alias("dark-boardroom", "dark");
 }
 
 /** Vault folder (relative to the vault root) scanned for custom theme JSON packs. */

@@ -10,7 +10,7 @@
  * The Doctor checks render problems only; it enforces no writing style or content rules.
  * A live check that cannot run is an ERROR unless `--static-only` is passed explicitly.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -33,9 +33,9 @@ Options:
   --screenshots <dir>  Also export 1280x720 PNGs of every rendered page to <dir>
   --vault <name>       Optional vault root hint (kept for compatibility)
   --json               Machine-readable output
-  --inline             Inline the required chart engines in exported HTML (default; kept for compatibility)
-  --cdn                Load chart engines from pinned jsDelivr CDN instead of inlining in exported HTML
-  --export-html <file> Export standalone HTML headlessly (chromeless + inlined chart engines by default) and exit
+  --inline             Inline chart engines directly into the single HTML file instead of sibling assets/
+  --cdn                Load chart engines from pinned jsDelivr CDN instead of copying to sibling assets/
+  --export-html <file> Export standalone HTML headlessly (chromeless + sibling assets/echarts.min.js by default) and exit
   --with-toolbar       Keep the interactive toolbar and outline sidebar when using --export-html
   --storyline          Print page-by-page outline (layout and titles) and exit
   --reference          Print the component reference (themes, layouts, blocks, charts)
@@ -157,10 +157,6 @@ if (storylineMode) {
       if (firstBlock && firstBlock.kind === "block") headline = String(firstBlock.parsed?.title || "");
     }
     console.log(`${pg.label.padEnd(3)} [${pg.layoutId}] ${headline || "(no title)"}`);
-    if (pg.takeaway) {
-      const tag = pg.takeaway.tag ? `[${pg.takeaway.tag}] ` : "";
-      console.log(`    ↳ ${tag}${pg.takeaway.text}`);
-    }
   }
   process.exit(0);
 }
@@ -170,10 +166,11 @@ diagnostics.push(...compiled.diagnostics);
 
 function resolveEnginePath(name: string, vRoot: string | null): string | null {
   const candidates = [
-    vRoot && join(vRoot, ".obsidian/plugins/readout", name),
+    resolve(import.meta.dir, "../assets", name),
     resolve(import.meta.dir, "..", name),
     resolve(import.meta.dir, name),
-    join(homedir(), "Harbor Drive/.obsidian/plugins/readout", name),
+    vRoot && join(vRoot, "07 Codex/skills/readout/assets", name),
+    join(homedir(), "Harbor Drive/07 Codex/skills/readout/assets", name),
     join(homedir(), "lab/obsidian/packages/readout", name),
   ];
   return candidates.find((p): p is string => !!p && existsSync(p)) ?? null;
@@ -240,20 +237,40 @@ if (exportHtmlPath) {
   }
   const title = basename(readoutPath).replace(/\.md$/i, "");
   const withImgs = inlineLocalImages(compiled, readoutPath, vaultRoot);
-  function engineFile(name: string): string {
+  function resolveRequiredEngine(name: string): string {
     const file = resolveEnginePath(name, vaultRoot);
-    if (!file) throw new Error("Offline export needs the installed Readout engine " + name);
-    return readFileSync(file, "utf8");
+    if (!file) throw new Error("Offline export needs the bundled Readout engine " + name);
+    return file;
   }
-  const useCdn = args.includes("--cdn") && !args.includes("--inline");
-  const embed = useCdn
-    ? { cdn: true as const }
-    : {
-        inline: withImgs.charts.some((c) => !c.spec.option) ? engineFile("plotly.min.js") : "",
-        echarts: withImgs.charts.some((c) => c.spec.option) ? engineFile("echarts.min.js") : "",
-      };
-  const html = buildStandaloneHtml(title, withImgs, stylesCss, embed, { chromeless: !withToolbar });
+  const needsPlotly = withImgs.charts.some((c) => !c.spec.option);
+  const needsECharts = withImgs.charts.some((c) => c.spec.option);
+  const useInline = args.includes("--inline");
+  const useCdn = args.includes("--cdn") && !useInline;
   mkdirSync(dirname(exportHtmlPath), { recursive: true });
+  let embed: Parameters<typeof buildStandaloneHtml>[3];
+  if (useCdn) {
+    embed = { cdn: true as const };
+  } else if (useInline) {
+    embed = {
+      inline: needsPlotly ? readFileSync(resolveRequiredEngine("plotly.min.js"), "utf8") : "",
+      echarts: needsECharts ? readFileSync(resolveRequiredEngine("echarts.min.js"), "utf8") : "",
+    };
+  } else {
+    const assetsDir = join(dirname(exportHtmlPath), "assets");
+    if (needsPlotly || needsECharts) mkdirSync(assetsDir, { recursive: true });
+    let plotlyRel: string | undefined;
+    let echartsRel: string | undefined;
+    if (needsPlotly) {
+      copyFileSync(resolveRequiredEngine("plotly.min.js"), join(assetsDir, "plotly.min.js"));
+      plotlyRel = "assets/plotly.min.js";
+    }
+    if (needsECharts) {
+      copyFileSync(resolveRequiredEngine("echarts.min.js"), join(assetsDir, "echarts.min.js"));
+      echartsRel = "assets/echarts.min.js";
+    }
+    embed = { external: { plotly: plotlyRel, echarts: echartsRel } };
+  }
+  const html = buildStandaloneHtml(title, withImgs, stylesCss, embed, { chromeless: !withToolbar });
   writeFileSync(exportHtmlPath, html, "utf8");
   console.log(`Exported Readout HTML (${withToolbar ? "with toolbar" : "chromeless"}, ${withImgs.pagesHtml.length} pages): ${exportHtmlPath}`);
   process.exit(0);

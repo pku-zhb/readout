@@ -50,10 +50,9 @@ function buildBasePlotly(
   const pal = ctx.theme.chartPalette;
   const tok = ctx.theme.tokens;
   const headerDeduct = title || unit ? 28 : 0;
-  const takeawayDeduct = ctx.hasTakeaway ? 52 : 0;
   const siblingDeduct = ctx.siblingHeightEstPx || 0;
   const visualCount = Math.max(1, ctx.visualItemCount || 1);
-  const perVisualBudget = Math.floor((ctx.slotDim.heightPx - takeawayDeduct - siblingDeduct) / visualCount);
+  const perVisualBudget = Math.floor((ctx.slotDim.heightPx - siblingDeduct) / visualCount);
   const computedHeight = Math.max(
     180,
     heightOverride ? Number(heightOverride) : perVisualBudget - headerDeduct

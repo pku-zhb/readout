@@ -23,7 +23,7 @@ theme: <theme-id>   # optional, default light (built-in: light | dark)
 <page 2>
 ```
 
-- Frontmatter `readout: true` is required. `theme:` is optional (default `light`; built-in themes are `light` and `dark`, with legacy aliases `gs-light`/`ms-editorial` → `light` and `dark-boardroom` → `dark`; custom themes are documented in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are preserved and ignored by the renderer.
+- Frontmatter `readout: true` is required. `theme:` is optional (default `light`; built-in themes are `light` and `dark`; custom themes are documented in `plugin.md`). Other frontmatter keys (`Author`, `date`, `tags`, …) are preserved and ignored by the renderer.
 - Pages are separated by a line containing only `---` outside fenced code blocks. Inside a page, use `***` or `___` for a horizontal rule.
 
 ## 3. Page Structure
@@ -46,18 +46,11 @@ A directive is a whole line `@name: value` outside fenced blocks, placed before 
 
 | Directive | Effect |
 | :--- | :--- |
+| `@id: <slug>` | Stable page anchor ID for Raft Artifact comments |
 | `@layout: <id>` | Page layout (Part 2). Optional; see 3.4 for default |
 | `@source: <text>` | Optional footer text rendered literally; omit by default unless attribution is necessary. Optional `\| <right>` places a short note before the page number |
 
-**Deprecated / legacy directives** (still parsed and rendered for backwards compatibility; **do not use** in new Readouts):
-
-| Directive | Legacy behavior |
-| :--- | :--- |
-| `@tracker: <label>` / `<left> \| <right>` | Running header / section eyebrow above the title |
-| `@subtitle: <text>` | Secondary line directly below the title |
-| `@takeaway[<tone>\|<tag>]: <text>` | Bottom callout strip above the footer (`tone`: `neutral`, `em`, `pos`, `neg`, `warn`; `@sowhat` is an alias) |
-
-Any other `@name:` line is a syntax error (`UNKNOWN_DIRECTIVE`) and is not rendered.
+Any other `@name:` line (including retired `@tracker`, `@subtitle`, `@takeaway`) is a syntax error (`UNKNOWN_DIRECTIVE`) and is not rendered.
 
 ### 3.2 Title
 
@@ -69,7 +62,7 @@ A line containing only `+++` (outside fenced blocks) starts the next slot. Slots
 
 ### 3.4 Default Layout
 
-When `@layout` is omitted: a page containing `block:cover` uses `cover`; a page containing `block:section` uses `section`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `asym-flow`, 4 → `bento-2x2`, more → `single`. (`pillars-3` is kept for backwards compatibility but not recommended due to poor vertical space efficiency.)
+When `@layout` is omitted: a page containing `block:cover` uses `cover`; a page containing `block:section` uses `section`; otherwise by slot count: 1 → `single`, 2 → `split-56-44`, 3 → `asym-flow`, 4 → `bento-2x2`, more → `single`.
 
 ### 3.5 Auto-Fit and Continuation Pages
 

@@ -4,8 +4,11 @@ import { ECHARTS_CDN_URL, PLOTLY_CDN_URL } from "../core/build-info";
 import { fitPages } from "../core/limits";
 import { escapeHtml } from "../core/markdown";
 
-/** How the exported HTML gets Plotly: inlined bundled source (offline) or the pinned CDN URL. */
-export type PlotlyEmbed = { inline: string; echarts?: string } | { cdn: true };
+/** How the exported HTML loads chart engines: sibling local assets, inlined source, or pinned CDN. */
+export type PlotlyEmbed =
+  | { inline: string; echarts?: string }
+  | { external: { plotly?: string; echarts?: string } }
+  | { cdn: true };
 
 export interface ExportHtmlOptions {
   /** When set, emit a chromeless 1280×720 single-page document for offscreen PNG capture. */
@@ -15,8 +18,8 @@ export interface ExportHtmlOptions {
 }
 
 /**
- * Build a single HTML file with pages, CSS, and chart specs inlined. Plotly is either inlined
- * (renders offline, ~4.6 MB) or loaded from the CDN at the same pinned version (needs network).
+ * Build an HTML document with pages, CSS, and chart specs. Chart engines can be referenced as
+ * sibling local files (default for Raft Artifacts), inlined into a single offline file, or loaded from CDN.
  */
 export function buildStandaloneHtml(
   title: string,
@@ -26,15 +29,33 @@ export function buildStandaloneHtml(
   opts?: ExportHtmlOptions
 ): string {
   const used = opts?.capturePageIndex === undefined ? compiled.charts : compiled.charts.filter(c => c.pageLabel === `P${opts.capturePageIndex + 1}`);
-  function script(url: string, source?: string) {
+  function script(url: string, source?: string, externalSrc?: string) {
     if ("cdn" in plotly) return `<script src="${url}"></script>`;
+    if ("external" in plotly) {
+      if (!externalSrc) throw new Error("Missing external chart engine path");
+      return `<script src="${escapeHtml(externalSrc)}"></script>`;
+    }
     if (!source) throw new Error("Missing inline chart engine");
     return `<script>${source.replace(/<\/script/gi, "<\\/script")}</script>`;
   }
   const plotlyTag = [
-    used.some(c => !c.spec.option) ? script(PLOTLY_CDN_URL, "inline" in plotly ? plotly.inline : undefined) : "",
-    used.some(c => c.spec.option) ? script(ECHARTS_CDN_URL, "inline" in plotly ? plotly.echarts : undefined) : "",
-  ].join("\n");
+    used.some(c => !c.spec.option)
+      ? script(
+          PLOTLY_CDN_URL,
+          "inline" in plotly ? plotly.inline : undefined,
+          "external" in plotly ? plotly.external.plotly : undefined,
+        )
+      : "",
+    used.some(c => c.spec.option)
+      ? script(
+          ECHARTS_CDN_URL,
+          "inline" in plotly ? plotly.echarts : undefined,
+          "external" in plotly ? plotly.external.echarts : undefined,
+        )
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
   if (opts?.capturePageIndex !== undefined) {
     const idx = Math.max(0, Math.min(compiled.pagesHtml.length - 1, opts.capturePageIndex));
     const pageHtml = compiled.pagesHtml[idx] || "";

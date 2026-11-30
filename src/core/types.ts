@@ -69,7 +69,6 @@ export interface LayoutSpec {
 export interface RenderContext {
   theme: ThemeSpec;
   slotDim: SlotDimension;
-  hasTakeaway: boolean;
   pageIndex: number;
   slotIndex: number;
   /** Estimated height (px) already consumed by non-chart/non-image sibling items in the same slot. */
@@ -130,12 +129,6 @@ export type SlotItem =
   | { kind: "block"; blockType: string; rawYaml: string; parsed: any; parseError?: string; line: number }
   | { kind: "chart"; chartType: string; rawYaml: string; parsed: any; parseError?: string; line: number };
 
-export interface TakeawaySpec {
-  tone: Tone;
-  tag: string;
-  text: string;
-}
-
 export interface PageAST {
   index: number;
   label: string;
@@ -143,11 +136,7 @@ export interface PageAST {
   pageId?: string;
   layoutId: string;
   explicitLayout: boolean;
-  trackerLeft?: string;
-  trackerRight?: string;
   title?: string;
-  subtitle?: string;
-  takeaway?: TakeawaySpec;
   sourceLeft?: string;
   sourceRight?: string;
   /** `@name:` lines that are not part of the DSL; reported by the validator and not rendered. */
