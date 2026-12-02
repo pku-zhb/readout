@@ -277,7 +277,7 @@ source: "[[Peer Model]]"
 
 \`\`\`block:image
 title: Architecture Diagram
-src: "05 Obsidian/Attachment/arch.png"
+src: "assets/arch.png"
 caption: System overview
 \`\`\`
 
@@ -343,7 +343,7 @@ valFmt: "\${:.0f}"
     expect(compiled.pagesHtml[1]).toContain('colspan="2"');
     expect(compiled.pagesHtml[1]).toContain("row-superhead");
     expect(compiled.pagesHtml[1]).toContain("row-muted");
-    expect(compiled.pagesHtml[1]).toContain('data-ro-src="05 Obsidian/Attachment/arch.png"');
+    expect(compiled.pagesHtml[1]).toContain('data-ro-src="assets/arch.png"');
   });
 
   test("supports new prose primitives, label-first metrics, table modifiers, chart notes, dual-axis separation, and neutral defaults", () => {

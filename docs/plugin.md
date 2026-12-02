@@ -1,25 +1,26 @@
-# Readout — CLI and Doctor Manual
+# Readout — CLI, Doctor, and Optional Obsidian Plugin Manual
 
-Reference for the standalone `readout` CLI renderer and Doctor. (The former Obsidian plugin is archived; Readout now runs purely as a headless HTML/Raft Artifact toolchain.)
+Reference for the standalone `readout` CLI renderer, headless Doctor, HTML exporter, and optional Obsidian desktop plugin.
 
 ## 1. Components
 
 | Part | Where it runs | Role |
 | :--- | :--- | :--- |
-| Doctor & Exporter | `bun`, from the skill: `readout/scripts/doctor` | Validates DSL syntax, live layout, legibility, and chart collisions in headless Chrome; exports Raft-ready HTML + sibling `assets/echarts.min.js` |
-| Bundled Engines | `readout/assets/{echarts,plotly}.min.js` | Local chart engines bundled with the skill for zero-network validation and export |
-| References | `readout/references/` | This manual (`plugin.md`) and the DSL syntax & registry schema (`dsl.md`) |
+| Doctor & Exporter | `bun`, via `cli/doctor.ts` or bundled `scripts/doctor` | Validates DSL syntax, live layout, legibility, and chart collisions in headless Chrome; exports standalone HTML + sibling `assets/echarts.min.js` |
+| Bundled Engines | `assets/{echarts,plotly}.min.js` | Local chart engines bundled for zero-network validation and HTML export |
+| References | `references/` (`docs/`) | This manual (`plugin.md`) and the DSL syntax & registry schema (`dsl.md`) |
+| Optional Obsidian Plugin | Obsidian desktop (`main.js`, `manifest.json`, `styles.css`) | Optional live reading view, outline sidebar, continuous/single-page toggle, and in-app HTML/PDF/PNG export for `readout: true` notes |
 
 Doctor, bundled engines, `SKILL.md`, and references are built from one `readout` commit and deployed together.
 
 ## 2. Install, Versions, Rollback
 
-- Source: `~/lab/obsidian/packages/readout` (GitHub `pku-zhb/readout`).
-- `bun run deploy` deploys the pushed `HEAD`: refuses a dirty tree or unpushed commit, runs `bun run check`, snapshots the build to `~/lab/obsidian/releases/readout/<commit>/skill`, and installs `SKILL.md`, `scripts/`, `assets/`, and `references/` into `~/Harbor Drive/07 Codex/skills/readout/`.
-- Rollback: `READOUT_RELEASE=<commit> bun scripts/deploy.ts` reinstalls an existing release snapshot.
-- Charts default to **Apache ECharts 6.0.0** (Mint Island palette), shipped as `assets/echarts.min.js` alongside the skill. Legacy `chart:plotly` / explicit `chartEngine: plotly` remains supported via bundled `assets/plotly.min.js`. Doctor makes no network requests.
+- Source: GitHub `pku-zhb/readout`.
+- `READOUT_SKILL_DIR=/path/to/skills/readout bun run deploy` deploys the pushed `HEAD`: refuses a dirty tree or unpushed commit, runs `bun run check`, snapshots the build (optional `READOUT_RELEASES_DIR`), and installs `SKILL.md`, `scripts/`, `assets/`, and `references/` into `READOUT_SKILL_DIR`.
+- Rollback: `READOUT_SKILL_DIR=/path/to/skills/readout READOUT_RELEASE=<commit> bun scripts/deploy.ts` reinstalls an existing release snapshot.
+- Charts default to **Apache ECharts 6.0.0** (Mint Island palette), shipped as `assets/echarts.min.js`. Legacy `chart:plotly` / explicit `chartEngine: plotly` remains supported via bundled `assets/plotly.min.js`. Doctor makes no network requests.
 
-## 3. Opening Readouts
+## 3. Optional Obsidian Plugin: Opening Readouts
 
 - Any note with frontmatter `readout: true` opens in the Readout view automatically.
 - **源码** (toolbar) switches the tab to Markdown; the tab remains in Markdown until switched back.
@@ -53,7 +54,7 @@ Settings → Community plugins → Readout:
 | :--- | :--- | :--- |
 | HTML 导出文件夹 | `export` | Vault-relative folder for HTML/PDF exports (created if missing; empty = vault root) |
 | 导出 HTML 内嵌图表引擎 | on | On (default): inline used chart engines into HTML. Off: load from pinned jsDelivr CDN |
-| 自定义主题目录 | `05 Obsidian/readout/themes` | Vault-relative folder where custom `<id>.json` theme files are loaded by both plugin and Doctor |
+| 自定义主题目录 | `readout/themes` | Vault-relative folder where custom `<id>.json` theme files are loaded by both plugin and Doctor |
 
 Settings are stored per vault in `.obsidian/plugins/readout/data.json`; deploys never overwrite them.
 
@@ -88,7 +89,7 @@ Built-in themes are listed in `dsl.md` Part 2. Custom themes are JSON files in t
 | `--screenshots <dir>` | Render `P01.png`, `P02.png`, … (1280×720) to `<dir>` |
 | `--vault <name>` | Vault name for the live check (default: folder containing `.obsidian` above the file) |
 | `--json` | Machine-readable JSON output |
-| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, writes sibling `assets/echarts.min.js` by default for fast Raft Artifact loading) and exit |
+| `--export-html <file>` | Export standalone HTML headlessly (chromeless, natural scroll, writes sibling `assets/echarts.min.js` by default for fast static/embedded loading) and exit |
 | `--inline` | Inline chart engines into a single standalone HTML file when using `--export-html` |
 | `--cdn` | Load chart engines from pinned jsDelivr CDN when using `--export-html` |
 | `--with-toolbar` | Keep the interactive toolbar and outline sidebar when using `--export-html` |

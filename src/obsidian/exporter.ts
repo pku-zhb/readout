@@ -13,13 +13,13 @@ export type PlotlyEmbed =
 export interface ExportHtmlOptions {
   /** When set, emit a chromeless 1280×720 single-page document for offscreen PNG capture. */
   capturePageIndex?: number;
-  /** Omit the top toolbar and outline sidebar and let the document scroll naturally (for Raft Artifacts and embeds). */
+  /** Omit the top toolbar and outline sidebar and let the document scroll naturally (for static publishing and embeds). */
   chromeless?: boolean;
 }
 
 /**
  * Build an HTML document with pages, CSS, and chart specs. Chart engines can be referenced as
- * sibling local files (default for Raft Artifacts), inlined into a single offline file, or loaded from CDN.
+ * sibling local files (default for web publishing), inlined into a single offline file, or loaded from CDN.
  */
 export function buildStandaloneHtml(
   title: string,

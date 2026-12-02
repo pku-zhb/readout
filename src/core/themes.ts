@@ -110,7 +110,7 @@ export function registerBuiltinThemes(): void {
 }
 
 /** Vault folder (relative to the vault root) scanned for custom theme JSON packs. */
-export const CUSTOM_THEMES_DIR = "05 Obsidian/readout/themes";
+export const CUSTOM_THEMES_DIR = "readout/themes";
 
 /**
  * Register a custom theme pack. Missing keys fall back to `light`.

@@ -165,13 +165,13 @@ const compiled = compileReadout(ast);
 diagnostics.push(...compiled.diagnostics);
 
 function resolveEnginePath(name: string, vRoot: string | null): string | null {
+  const envAssets = process.env.READOUT_ASSETS_DIR;
   const candidates = [
+    envAssets && join(envAssets, name),
     resolve(import.meta.dir, "../assets", name),
     resolve(import.meta.dir, "..", name),
     resolve(import.meta.dir, name),
-    vRoot && join(vRoot, "07 Codex/skills/readout/assets", name),
-    join(homedir(), "Harbor Drive/07 Codex/skills/readout/assets", name),
-    join(homedir(), "lab/obsidian/packages/readout", name),
+    vRoot && join(vRoot, ".obsidian/plugins/readout", name),
   ];
   return candidates.find((p): p is string => !!p && existsSync(p)) ?? null;
 }
@@ -180,7 +180,7 @@ function findLocalImage(rawSrc: string, mdPath: string, vRoot: string | null): s
   const cleaned = rawSrc.replace(/^\.\//, "");
   const candidates = [
     resolve(dirname(mdPath), cleaned),
-    ...(vRoot ? [join(vRoot, cleaned), join(vRoot, "05 Obsidian/Attachment", basename(cleaned))] : []),
+    ...(vRoot ? [join(vRoot, cleaned), join(vRoot, "assets", basename(cleaned))] : []),
   ];
   for (const c of candidates) {
     if (existsSync(c)) return c;

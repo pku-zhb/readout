@@ -46,7 +46,7 @@ A directive is a whole line `@name: value` outside fenced blocks, placed before 
 
 | Directive | Effect |
 | :--- | :--- |
-| `@id: <slug>` | Stable page anchor ID for Raft Artifact comments |
+| `@id: <slug>` | Stable page anchor ID for comments, annotations, and deep links |
 | `@layout: <id>` | Page layout (Part 2). Optional; see 3.4 for default |
 | `@source: <text>` | Optional footer text rendered literally; omit by default unless attribution is necessary. Optional `\| <right>` places a short note before the page number |
 
@@ -85,7 +85,7 @@ If a content page exceeds 720px vertically after charts render, the renderer run
 ```
 ```
 
-- `block:<id>` renders structured HTML components; `chart:<id>` renders Plotly charts sized automatically to the slot (deducting estimated height of sibling elements in the same slot unless `height` is explicitly set).
+- `block:<id>` renders structured HTML components; `chart:<id>` renders charts (Apache ECharts by default, Plotly opt-in) sized automatically to the slot (deducting estimated height of sibling elements in the same slot unless `height` is explicitly set).
 - Component bodies must be YAML mappings. Unlisted keys produce `UNKNOWN_FIELD`; wrong YAML value kinds produce `FIELD_TYPE`.
 - Other fenced code block languages (```` ```python ````, ```` ```mermaid ````, …) are not supported inside Readout pages.
 
@@ -139,4 +139,4 @@ Not supported: nested lists, inline Markdown images (use `block:image`), Markdow
 
 ## Chart engines
 
-Set `chartEngine: echarts` alongside `readout: true` in new notes. All ten semantic chart types use the Readout research palette in this mode. Notes without the field retain their historical Plotly geometry. Use `chart:echarts` with a declarative `option` for native charts; `chart:plotly` and plain `plotly` fences always use Plotly. Both engines may appear on the same page. HTML exports inline only the engines used by default; pass `--cdn` to load them from pinned jsDelivr URLs instead.
+All ten semantic chart types render with **Apache ECharts** (Mint Island palette) by default — no `chartEngine` field is required. Use `chart:echarts` with a declarative `option` for native ECharts charts; `chart:plotly`, plain `plotly` fences, or explicit `chartEngine: plotly` remain opt-in. Both engines may appear on the same page. HTML exports write sibling `assets/echarts.min.js` by default; pass `--inline` for a single offline HTML file or `--cdn` for pinned jsDelivr URLs.

@@ -1,22 +1,27 @@
 #!/usr/bin/env bun
 /**
- * Deploy a committed, pushed readout commit (standalone CLI + skill only; Obsidian plugin archived):
+ * Deploy a committed, pushed readout commit (standalone CLI + skill bundle):
  *   1. refuse dirty trees or unpushed HEAD
  *   2. build + test (bun run check)
- *   3. snapshot to ../../releases/readout/<full-hash>/skill
- *   4. install the skill (SKILL.md, Doctor, assets, references) into the readout skill folder
+ *   3. optionally snapshot to READOUT_RELEASES_DIR/<full-hash>/skill
+ *   4. install SKILL.md, Doctor, chart assets, and references into READOUT_SKILL_DIR
  *
- * Rollback: rerun with READOUT_RELEASE=<hash> to reinstall an existing release snapshot.
+ * Usage:
+ *   READOUT_SKILL_DIR=/path/to/skills/readout bun run deploy
+ * Rollback (when READOUT_RELEASES_DIR is set):
+ *   READOUT_SKILL_DIR=/path/to/skills/readout READOUT_RELEASE=<hash> bun scripts/deploy.ts
  */
 import { execFileSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const root = resolve(dirname(new URL(import.meta.url).pathname), "..");
-const releasesRoot = resolve(root, "../../releases/readout");
-const vaultRoot = process.env.READOUT_VAULT || join(homedir(), "Harbor Drive");
-const skillDir = process.env.READOUT_SKILL_DIR || join(vaultRoot, "07 Codex/skills/readout");
+const releasesRoot = process.env.READOUT_RELEASES_DIR ? resolve(process.env.READOUT_RELEASES_DIR) : resolve(root, "../../releases/readout");
+const skillDir = process.env.READOUT_SKILL_DIR ? resolve(process.env.READOUT_SKILL_DIR) : "";
+if (!skillDir) {
+  console.error("Set READOUT_SKILL_DIR=/path/to/skills/readout before running deploy.");
+  process.exit(2);
+}
 
 const git = (...a: string[]) => execFileSync("git", a, { cwd: root, encoding: "utf8" }).trim();
 const run = (cmd: string, a: string[]) => execFileSync(cmd, a, { cwd: root, stdio: "inherit" });

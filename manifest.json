@@ -3,7 +3,7 @@
   "name": "Readout",
   "version": "0.2.0",
   "minAppVersion": "1.6.0",
-  "description": "Markdown-to-pages renderer in Obsidian: compiles a pure-text DSL into 1280×720 pages with layouts, tables, prose blocks, and native Plotly charts.",
-  "author": "zhuhuibin",
+  "description": "Optional Obsidian viewer for Readout (`readout: true`) pure-text DSL documents: renders fixed 1280×720 pages with layouts, tables, prose blocks, and Apache ECharts / Plotly charts.",
+  "author": "pku-zhb",
   "isDesktopOnly": true
 }
