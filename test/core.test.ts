@@ -424,22 +424,20 @@ Slot 4
     const ast = parseReadout(md);
     // 4-slot default layout is bento-2x2
     expect(ast.pages[3].layoutId).toBe("bento-2x2");
-    // Wikilink pipe in @source is preserved; right-side footer slot is removed
+    // Wikilink pipe in @source is preserved; right-side footer slot is silently dropped
     expect(ast.pages[1].sourceLeft).toBe("[[Report|Primary Filing]]");
-    expect(ast.pages[1].sourceRightRejectedLine).toBeUndefined();
 
     const compiled = compileReadout(ast);
     expect(compiled.diagnostics).toEqual([]);
     expect(compiled.pagesHtml[1]).not.toContain("ro-footer-note");
 
-    // Disallowed right-side `@source: left | right` reports an error and does not render right note
-    const badSourceAst = parseReadout(`---\nreadout: true\n---\n\n@layout: single\n@source: [[Report|Primary Filing]] | As of Q3\n\n## Page\n\nBody text.`);
-    expect(badSourceAst.pages[0].sourceLeft).toBe("[[Report|Primary Filing]]");
-    expect(badSourceAst.pages[0].sourceRightRejectedLine).toBeDefined();
-    const badCompiled = compileReadout(badSourceAst);
-    expect(badCompiled.diagnostics.some((d) => d.code === "DISALLOWED_SOURCE_RIGHT" && d.severity === "ERROR")).toBe(true);
-    expect(badCompiled.pagesHtml[0]).not.toContain("ro-footer-note");
-    expect(badCompiled.pagesHtml[0]).not.toContain("As of Q3");
+    // Legacy right-side `@source: left | right` is silently discarded with zero diagnostics
+    const legacySourceAst = parseReadout(`---\nreadout: true\n---\n\n@layout: single\n@source: [[Report|Primary Filing]] | As of Q3\n\n## Page\n\nBody text.`);
+    expect(legacySourceAst.pages[0].sourceLeft).toBe("[[Report|Primary Filing]]");
+    const legacyCompiled = compileReadout(legacySourceAst);
+    expect(legacyCompiled.diagnostics).toEqual([]);
+    expect(legacyCompiled.pagesHtml[0]).not.toContain("ro-footer-note");
+    expect(legacyCompiled.pagesHtml[0]).not.toContain("As of Q3");
 
     // Cover without kpis renders clean title and no empty kpis grid
     expect(compiled.pagesHtml[0]).toContain("Clean Text Cover");

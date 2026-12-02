@@ -138,8 +138,6 @@ export interface PageAST {
   explicitLayout: boolean;
   title?: string;
   sourceLeft?: string;
-  /** Line number if `@source:` included a disallowed `| <right>` footer slot. */
-  sourceRightRejectedLine?: number;
   /** `@name:` lines that are not part of the DSL; reported by the validator and not rendered. */
   unknownDirectives?: { name: string; line: number }[];
   slots: SlotItem[][];
