@@ -21,7 +21,7 @@ Run the bundled Doctor from this skill directory after writing or editing a Read
 ```
 
 - The Doctor checks render integrity only (DSL syntax, live layout overflow/auto-continuation splits as `ERROR`, chart label/legend collisions, missing local images, minimum legibility).
-- Keep page chrome strictly minimal: content page headers are `## <title>` only, section dividers are `number` + `title` only, covers are `title` (+ optional `date` / `kpis`). Legacy page chrome (`@tracker`, `@subtitle`, `@takeaway`, `pillars-3`, `pillars-4`, `block:pillar`) is removed and rejected by Doctor.
+- Keep page chrome strictly minimal: content page headers are `## <title>` only, section dividers are `number` + `title` only, covers are `title` (+ optional `date` / `kpis`). Legacy page chrome (`@tracker`, `@subtitle`, `@takeaway`, `pillars-3`, `pillars-4`, `block:pillar`) is removed and rejected by Doctor. `@source:` is left-side attribution only—the legacy right-side `| <note>` footer slot is **deprecated and silently ignored** at render time (right footer renders the page number only; do not write `| <note>`).
 - Optional visual inspection: add `--screenshots /tmp/readout_qa`, inspect the PNGs, then remove `/tmp/readout_qa`.
 - Live layout checks run in a headless Chrome/Chromium browser with bundled ECharts (`--static-only` skips the live check explicitly).
 - Headless HTML export: pass `--export-html <out.html>` (chromeless, natural scroll, writes sibling `assets/echarts.min.js` by default for fast web/embedded loading; pass `--inline` for a single offline HTML file, `--cdn` for pinned jsDelivr URLs, or `--with-toolbar` to keep the toolbar/outline).
