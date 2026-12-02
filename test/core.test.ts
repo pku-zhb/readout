@@ -507,7 +507,7 @@ Slot 4
     }
   });
 
-  test("rejects retired chrome directives, pillar layouts/blocks, and retired cover/section/block fields", () => {
+  test("silently drops retired decorative chrome/fields with zero diagnostics while rejecting removed structural layouts/blocks", () => {
     const minimalMd = `---
 readout: true
 ---
@@ -537,13 +537,14 @@ title: Clean Section Divider
     expect(minCompiled.pagesHtml[1]).toContain("ro-cover-top is-quiet");
     expect(minCompiled.pagesHtml[2]).toContain("ro-section-num");
 
-    const retiredMd = `---
+    // Retired decorative directives and block fields are silently discarded (not rendered, zero diagnostics)
+    const retiredDecorativeMd = `---
 readout: true
 ---
 
 \`\`\`block:cover
 kicker: RETIRED
-title: Retired Cover
+title: Clean Cover
 subtitle: Retired subtitle
 summary: Retired summary
 meta:
@@ -552,19 +553,16 @@ meta:
 
 ---
 
-@layout: pillars-3
+@layout: single
 @tracker: 01 · Retired
 @subtitle: Retired subtitle
 @takeaway[em]: Retired takeaway
+@source: Public Filings | Retired right note
 
-## Retired Page
-
-\`\`\`block:pillar
-title: Retired Pillar
-\`\`\`
+## Clean Page
 
 \`\`\`block:analysis
-title: Retired Unit
+title: Clean Analysis
 unit: "%"
 items:
   - head: Point
@@ -575,17 +573,39 @@ items:
 
 \`\`\`block:section
 number: PART 02
-title: Retired Section
+title: Clean Section
 subtitle: Retired sub
 points:
   - [A, B]
 \`\`\`
 `;
-    const codes = compileReadout(parseReadout(retiredMd)).diagnostics.map((d) => d.code);
+    const decCompiled = compileReadout(parseReadout(retiredDecorativeMd));
+    expect(decCompiled.diagnostics).toEqual([]);
+    const allHtml = decCompiled.pagesHtml.join("\n");
+    expect(allHtml).not.toContain("RETIRED");
+    expect(allHtml).not.toContain("Retired subtitle");
+    expect(allHtml).not.toContain("Retired takeaway");
+    expect(allHtml).not.toContain("Retired right note");
+    expect(allHtml).not.toContain("ro-footer-note");
+
+    // Structural removals (`pillars-3`, `block:pillar`) and genuine typos still report errors
+    const structuralRemovedMd = `---
+readout: true
+---
+
+@layout: pillars-3
+@typo: bad
+
+## Page
+
+\`\`\`block:pillar
+title: Removed Pillar
+\`\`\`
+`;
+    const codes = compileReadout(parseReadout(structuralRemovedMd)).diagnostics.map((d) => d.code);
     expect(codes).toContain("UNKNOWN_DIRECTIVE");
     expect(codes).toContain("UNKNOWN_LAYOUT");
     expect(codes).toContain("UNKNOWN_BLOCK");
-    expect(codes).toContain("UNKNOWN_FIELD");
   });
 
   test("doctor --export-html writes sibling assets/echarts.min.js by default, supports --inline and --cdn, and preserves data-ro-src", () => {

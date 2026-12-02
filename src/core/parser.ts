@@ -17,6 +17,12 @@ export function ensureBuiltinsRegistered(): void {
 }
 
 const KNOWN_DIRECTIVES = ["id", "layout", "source"];
+const RETIRED_CHROME_DIRECTIVES = new Set(["tracker", "subtitle", "takeaway"]);
+const RETIRED_BLOCK_FIELDS: Record<string, Set<string>> = {
+  "block:cover": new Set(["kicker", "subtitle", "summary", "meta"]),
+  "block:section": new Set(["subtitle", "points"]),
+  "block:analysis": new Set(["unit"]),
+};
 
 function parseTone(raw?: string): Tone {
   if (!raw) return "neutral";
@@ -220,6 +226,9 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         sourceLeft = left;
         continue;
       }
+      if (RETIRED_CHROME_DIRECTIVES.has(key)) {
+        continue;
+      }
       unknownDirectives.push({ name: rawKey, line: lineNo });
       continue;
     }
@@ -415,6 +424,9 @@ function validateFields(
     }
     const field = byKey.get(key);
     if (!field) {
+      if (RETIRED_BLOCK_FIELDS[ref]?.has(key)) {
+        continue;
+      }
       diags.push({
         severity: "ERROR",
         code: "UNKNOWN_FIELD",
