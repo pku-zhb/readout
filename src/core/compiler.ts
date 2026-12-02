@@ -296,7 +296,6 @@ function compilePage(
   const footerHtml = `<footer class="ro-footer">
     <span class="ro-footer-src">${page.sourceLeft ? renderInline(page.sourceLeft) : ""}</span>
     <span class="ro-footer-right">
-      ${page.sourceRight ? `<span class="ro-footer-note">${renderInline(page.sourceRight)}</span>` : ""}
       <span class="ro-pagenum">${page.index + 1} / ${totalPages}</span>
     </span>
   </footer>`;

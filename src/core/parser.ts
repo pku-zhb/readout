@@ -175,7 +175,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
   let explicitLayout = "";
   let title: string | undefined;
   let sourceLeft: string | undefined;
-  let sourceRight: string | undefined;
+  let sourceRightRejectedLine: number | undefined;
   const unknownDirectives: { name: string; line: number }[] = [];
 
   const contentLines: { text: string; line: number }[] = [];
@@ -216,7 +216,9 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
         continue;
       }
       if (key === "source") {
-        [sourceLeft, sourceRight] = splitDirectivePipe(val);
+        const [left, right] = splitDirectivePipe(val);
+        sourceLeft = left;
+        if (right) sourceRightRejectedLine = lineNo;
         continue;
       }
       unknownDirectives.push({ name: rawKey, line: lineNo });
@@ -265,7 +267,7 @@ function parsePage(pageText: string, index: number, startLine: number): PageAST 
     explicitLayout: Boolean(explicitLayout),
     title,
     sourceLeft,
-    sourceRight,
+    sourceRightRejectedLine,
     unknownDirectives: unknownDirectives.length ? unknownDirectives : undefined,
     slots,
   };
@@ -476,6 +478,16 @@ export function validateReadout(readout: ReadoutAST): Diagnostic[] {
         location: `${pg.label} (L${d.line})`,
         message: `Unknown directive \`@${d.name}:\`; the line is not rendered.`,
         fix: `Use one of: ${KNOWN_DIRECTIVES.map((k) => `@${k}`).join(", ")}.`,
+      });
+    }
+
+    if (pg.sourceRightRejectedLine) {
+      diags.push({
+        severity: "ERROR",
+        code: "DISALLOWED_SOURCE_RIGHT",
+        location: `${pg.label} (L${pg.sourceRightRejectedLine})`,
+        message: "`@source:` no longer supports a right-side `| <note>` footer slot; only the left attribution and page number are rendered.",
+        fix: "Remove `| ...` from `@source:` and keep a concise left-side attribution only.",
       });
     }
 

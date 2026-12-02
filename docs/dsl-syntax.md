@@ -48,7 +48,7 @@ A directive is a whole line `@name: value` outside fenced blocks, placed before 
 | :--- | :--- |
 | `@id: <slug>` | Stable page anchor ID for comments, annotations, and deep links |
 | `@layout: <id>` | Page layout (Part 2). Optional; see 3.4 for default |
-| `@source: <text>` | Optional footer text rendered literally; omit by default unless attribution is necessary. Optional `\| <right>` places a short note before the page number |
+| `@source: <text>` | Optional left-side footer attribution rendered literally; omit by default unless attribution is necessary (no right-side `\| <note>` slot) |
 
 Any other `@name:` line (including retired `@tracker`, `@subtitle`, `@takeaway`) is a syntax error (`UNKNOWN_DIRECTIVE`) and is not rendered.
 

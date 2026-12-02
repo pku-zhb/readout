@@ -114,6 +114,7 @@ Syntax (plugin badge and Doctor):
 | `MISSING_READOUT_FLAG` | ERROR | Frontmatter lacks `readout: true` |
 | `UNKNOWN_THEME` | ERROR | `theme:` is not a registered or custom theme |
 | `UNKNOWN_DIRECTIVE` | ERROR | An `@name:` line is not a supported DSL directive |
+| `DISALLOWED_SOURCE_RIGHT` | ERROR | `@source:` includes a retired right-side `\| <note>` footer slot |
 | `UNKNOWN_LAYOUT` | ERROR | `@layout:` is not a registered layout id |
 | `SLOT_COUNT_OVERFLOW` | ERROR | More `+++` slots than the layout accepts; extra slots are dropped |
 | `YAML_PARSE_ERROR` | ERROR | A `block:` / `chart:` body is invalid YAML |
