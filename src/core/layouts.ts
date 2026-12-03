@@ -4,7 +4,9 @@ import type { LayoutSpec } from "./types";
 /**
  * Standard 1280 x 720 page geometry:
  * Horizontal padding: 48px left + 48px right -> Content width = 1184px.
- * Vertical: Top header (~68px) + Footer (~38px) -> Standard workspace height = ~560px.
+ * Vertical: Top padding (26px) + Title header (~51px) + Bottom padding/footer (40px) ->
+ * Actual content workspace height = ~590-603px.
+ * `slotDims.heightPx` remains a conservative default height budget for auto-sized charts/images.
  */
 export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
@@ -90,8 +92,8 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   },
   {
     id: "top-bottom",
-    name: "Top + Bottom Strip",
-    description: "Full-width upper slot + full-width lower strip.",
+    name: "Top + Bottom Stack",
+    description: "Full-width upper and lower slots stacked vertically; slots flex dynamically to share the ~590px workspace height (not a fixed split).",
     slots: 2,
     cssClass: "ro-layout-top-bottom",
     slotDims: [
@@ -102,7 +104,7 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
     id: "asym-flow",
     name: "60/40 Top + Bottom Strip",
-    description: "Slot 1 left (61.5%), slot 2 right (36%), slot 3 full-width bottom strip.",
+    description: "Slot 1 left (61.5%), slot 2 right (36%), slot 3 full-width bottom strip; top row and bottom strip share the ~590px workspace height.",
     slots: 3,
     cssClass: "ro-layout-asym-flow",
     slotDims: [
@@ -114,7 +116,7 @@ export const BUILTIN_LAYOUTS: LayoutSpec[] = [
   {
     id: "bento-2x2",
     name: "2×2 Grid",
-    description: "Four-quadrant 2×2 grid (580×222px each).",
+    description: "Four-quadrant 2×2 grid (~580×285px each).",
     slots: 4,
     cssClass: "ro-layout-bento-2x2",
     slotDims: [

@@ -467,12 +467,14 @@ Slot 4
     expect(dual.option.yAxis[1].min).toBeLessThan(18);
     expect(dual.option.series[0].markPoint.data.some((p: any) => String(p.label?.formatter || "") === "Peak promo")).toBe(true);
 
-    // Generated reference has schemas and slot capacities, and no fenced YAML example blocks
+    // Generated reference has schemas and accurate flexible slot capacities, and no fenced YAML example blocks
     const ref = renderComponentReference();
     expect(ref).toContain("text-2col");
     expect(ref).toContain("block:analysis");
     expect(ref).toContain("block:qa");
     expect(ref).toContain("Capacity");
+    expect(ref).toContain("dynamically sharing ~590px total height");
+    expect(ref).not.toContain("1184×130px");
     expect(ref).not.toContain("```yaml");
   });
 
