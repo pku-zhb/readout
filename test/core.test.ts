@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileReadout } from "../src/core/compiler";
-import { fitPages, measurePages } from "../src/core/limits";
+import { fitPages, measurePages, overflowDiagnostics } from "../src/core/limits";
 import { parseReadout, validateReadout } from "../src/core/parser";
 import { renderComponentReference } from "../src/core/reference";
 import { BlockRegistry, ChartRegistry, LayoutRegistry, ThemeRegistry } from "../src/core/registries";
@@ -770,5 +770,27 @@ series:
     expect(v2.pagesHtml[1]).toContain('id="ro-b-key-driver"');
     expect(v1.charts[0].domId).toBe("ro-c-rev-mix");
     expect(v2.charts[0].domId).toBe("ro-c-rev-mix");
+  });
+
+  test("overflowDiagnostics reports exact pushed table row count and overflow pixels on PAGE_CONTINUED", () => {
+    const diags = overflowDiagnostics([
+      {
+        label: "P2 (1/2)",
+        chromeless: false,
+        heightPx: 720,
+        widthPx: 1280,
+        fitStep: 2,
+        continuations: 1,
+        overflowPx: 86,
+        overflowTableRows: 3,
+        freePx: 0,
+        freeTableRows: 0,
+      },
+    ]);
+    expect(diags.length).toBe(1);
+    expect(diags[0].code).toBe("PAGE_CONTINUED");
+    expect(diags[0].message).toContain("+86px");
+    expect(diags[0].message).toContain("3 table row(s)");
+    expect(diags[0].fix).toContain("at least 3 table row(s)");
   });
 });

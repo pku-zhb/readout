@@ -822,7 +822,22 @@ console.log(`=== Readout Doctor: ${basename(readoutPath)} ===`);
 console.log(`Doctor ${BUILD_ID} | Plugin ${pluginBuild ?? "n/a"} | Source Pages ${ast.pages.length}${livePages.length && livePages.length !== ast.pages.length ? ` → Rendered ${livePages.length}` : ""} | Theme ${compiled.theme.id}`);
 console.log(`Live layout: ${liveText}`);
 if (livePages.length) {
-  console.log(`Heights (max 720px): ${livePages.map((p) => `${p.label}:${p.heightPx}px`).join(", ")}`);
+  console.log(
+    `Heights (max 720px): ${livePages
+      .map((p) => {
+        if (p.overflowTableRows && p.overflowTableRows > 0) {
+          return `${p.label}:OVER+${p.overflowPx || 0}px(${p.overflowTableRows} rows)`;
+        }
+        if (p.overflowPx && p.overflowPx > 0) {
+          return `${p.label}:OVER+${p.overflowPx}px`;
+        }
+        if (!p.chromeless && typeof p.freePx === "number" && p.freePx > 0) {
+          return `${p.label}:${p.heightPx}px(free ${p.freePx}px/~${p.freeTableRows || 0}r)`;
+        }
+        return `${p.label}:${p.heightPx}px`;
+      })
+      .join(", ")}`
+  );
 }
 if (screenshotsDir && live.state === "passed") console.log(`Screenshots: ${shotCount} PNG(s) in ${screenshotsDir}`);
 console.log(`Errors: ${errors.length} | Warnings: ${warns.length}${infos.length ? ` | Info: ${infos.length}` : ""}`);
